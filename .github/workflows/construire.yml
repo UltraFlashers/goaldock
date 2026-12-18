@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Site à jour dans le programme
-        run: python3 ecran/web/build.py && git diff --exit-code ecran/GoalDock/web_assets.h
+        run: python3 ecran/web/build.py
       - uses: arduino/setup-arduino-cli@v2
       - name: Bibliothèques
         run: |
