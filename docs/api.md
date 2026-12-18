@@ -1,0 +1,25 @@
+# API de l'écran
+
+Toutes les adresses partent de `http://rocket.local`. L'API n'a pas de mot de passe : garde l'écran sur ton réseau local.
+
+| Adresse | Effet |
+|---|---|
+| `GET /live` | Match en cours et dernier but |
+| `GET /hist` | Totaux par mode et 100 derniers matchs |
+| `GET /hist.csv` | Les mêmes matchs pour un tableur |
+| `GET /all` | Rang de chaque mode |
+| `GET /config` | Réglages |
+| `GET /save?js=1&mode=1&rank=4&tier=2&div=1&mmr=936` | Change un rang (mode 0 = 1v1, 1 = 2v2, 2 = 3v3 ; rang 0 = Bronze à 7 = Supersonic Legend) |
+| `GET /save?js=1&bright=80&ledb=60&rot=8` | Luminosité de l'écran, des LED, et rotation des pages |
+| `GET /save?js=1&s1=1&p0=0` | Affiche ou cache un rang (`s0` à `s7`) ou une page de statistiques (`p0` à `p3`) |
+| `POST /histdel?ts=…` | Supprime un match |
+| `POST /histclear` | Efface tous les matchs |
+
+Évènements envoyés par RL Bridge, pratiques pour tester :
+
+```
+/event?type=live&b=2&o=1&t=187&ot=0&me=0
+/event?type=goal&mine=1&team=0&name=Alex&speed=96
+/event?type=win
+/event?type=end
+```

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1546">
+<title>GoalDock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%231f6bff' d='M0 0h20l-8 32H0z'/%3E%3Cpath fill='%23ff7a1a' d='M20 0h12v32H12z'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E">
+<style>/*CSS*/</style>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="/" data-go><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#1f6bff" d="M0 0h20l-8 32H0z"/><path fill="#ff7a1a" d="M20 0h12v32H12z"/><circle cx="16" cy="16" r="6" fill="none" stroke="#fff" stroke-width="3"/></svg>GoalDock</a>
+  <nav aria-label="Pages">
+    <a href="/" data-go>Match</a><a href="/stats" data-go>Statistiques</a><a href="/rangs" data-go>Rangs</a><a href="/reglages" data-go>Réglages</a>
+  </nav>
+  <span id="link" class="link" role="status"></span>
+</header>
+
+<main>
+<section id="p-match" class="page" hidden>
+  <h1 class="sr">Match</h1>
+  <div id="pitch" class="pitch">
+    <div class="half blue"></div><div class="half mid"></div><div class="half orange"></div>
+    <svg class="lines" viewBox="0 0 1200 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="4">
+      <circle cx="600" cy="240" r="118"/><path d="M0 110h120v260H0M1200 110h-120v260h120M0 180h46v120H0M1200 180h-46v120h46M120 190a62 62 0 0 1 0 100M1080 190a62 62 0 0 0 0 100"/></g></svg>
+    <div class="score b"><b id="sb">0</b><span id="nb"></span></div>
+    <div class="score o"><b id="so">0</b><span id="no"></span></div>
+    <div class="spot"><b id="clock">–</b><span id="clocksub"></span></div>
+    <div id="goal" class="goal" aria-live="polite"></div>
+  </div>
+  <div class="wrap two">
+    <div><h2>Mes rangs</h2><div id="ranks"></div></div>
+    <div><h2>Derniers matchs</h2><div id="form"></div></div>
+  </div>
+</section>
+
+<section id="p-stats" class="page wrap" hidden>
+  <div class="head"><h1>Statistiques</h1><div class="tabs" id="tabs" role="group" aria-label="Mode de jeu"></div></div>
+  <div id="stats"></div>
+</section>
+
+<section id="p-rangs" class="page wrap" hidden>
+  <div class="head"><h1>Rangs</h1><p>Le jeu ne communique pas ton rang : ajuste-le ici, ou importe ta page rlstats.net.</p></div>
+  <div id="modes"></div>
+  <div class="drop" id="drop">
+    <h2>Importer tous les rangs d'un coup</h2>
+    <ol><li><a id="rls" target="_blank" rel="noopener">Ouvre ton profil rlstats.net</a></li><li>Enregistre la page avec Ctrl+S ou Cmd+S</li><li>Dépose le fichier ici, ou <label class="file">choisis-le<input type="file" id="file" accept=".html,.htm,.json,.txt"></label></li></ol>
+    <p id="dropmsg" role="status"></p>
+  </div>
+</section>
+
+<section id="p-reglages" class="page wrap narrow" hidden>
+  <div class="head"><h1>Réglages</h1></div>
+  <form id="set"></form>
+</section>
+</main>
+<div id="toast" role="status"></div>
+<script>/*JS*/</script>
+</body>
+</html>
