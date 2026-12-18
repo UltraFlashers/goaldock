@@ -4,7 +4,7 @@
 
 L'installation est expliquée dans le [guide principal](../README.md).
 
-Le point sur l'icône est vert quand le jeu et l'écran sont connectés, gris en attente, rouge si l'écran est injoignable. Les réglages et le journal sont dans `%APPDATA%\RLBridge`.
+Le point sur l'icône est vert quand le jeu et l'écran sont connectés, gris en attente, rouge si l'écran est injoignable. Les réglages sont dans `%APPDATA%\RLBridge`, avec le journal quand le bouton **Journal** est enfoncé.
 
 ## Ce que fait le bouton « Activer »
 

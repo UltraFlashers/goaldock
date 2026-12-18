@@ -30,17 +30,23 @@ static class Log {
     static readonly List<string> lines = new List<string>();
     static string file;
     public static int Version;
-    public static void Init(string path) {
-        file = path;
-        try { File.WriteAllText(file, "", Encoding.UTF8); } catch (Exception) { file = null; }
+    static bool on;
+    public static string Last = "";                            // dernier message, sans l'heure
+    public static void Init(string path, bool enabled) { file = path; Enable(enabled); }
+    public static void Enable(bool enabled) {                  // coupé : rien n'est écrit sur le disque
+        lock (L) {
+            on = enabled;
+            if (on) try { File.WriteAllText(file, lines.Count == 0 ? "" : string.Join("\r\n", lines.ToArray()) + "\r\n", Encoding.UTF8); } catch (Exception) { }
+        }
     }
     public static void Write(string s) {
-        s = DateTime.Now.ToString("HH:mm:ss") + "  " + s;
         lock (L) {
+            Last = s;
+            s = DateTime.Now.ToString("HH:mm:ss") + "  " + s;
             lines.Add(s);
             if (lines.Count > 300) lines.RemoveRange(0, 100);
             Version++;
-            if (file != null) try { File.AppendAllText(file, s + "\r\n", Encoding.UTF8); } catch (Exception) { }
+            if (on) try { File.AppendAllText(file, s + "\r\n", Encoding.UTF8); } catch (Exception) { }
         }
     }
     public static string Text() { lock (L) return string.Join("\r\n", lines.ToArray()); }
@@ -48,7 +54,7 @@ static class Log {
 
 class Config {
     public string Dir, Pseudo = "", Url = "http://rocket.local";
-    public bool QuitIsLoss = true, TipShown;
+    public bool LogOn, TipShown;
     public int GamePort = 49123;
     string PathIni { get { return Path.Combine(Dir, "config.ini"); } }
 
@@ -62,7 +68,7 @@ class Config {
             string k = l.Substring(0, i).Trim(), v = l.Substring(i + 1).Trim();
             if (k == "pseudo" && v != "") Pseudo = v;
             else if (k == "ecran" && v != "") Url = v;
-            else if (k == "abandon_defaite") QuitIsLoss = v != "0";
+            else if (k == "journal") LogOn = v == "1";
             else if (k == "info_vue") TipShown = v == "1";
             else if (k == "port_jeu") { int p; if (int.TryParse(v, out p) && p > 0 && p < 65536) GamePort = p; }
         }
@@ -70,7 +76,7 @@ class Config {
     public void Save() {
         try {
             File.WriteAllLines(PathIni, new[] {
-                "pseudo=" + Pseudo, "ecran=" + Url, "abandon_defaite=" + (QuitIsLoss ? "1" : "0"),
+                "pseudo=" + Pseudo, "ecran=" + Url, "journal=" + (LogOn ? "1" : "0"),
                 "info_vue=" + (TipShown ? "1" : "0"), "port_jeu=" + GamePort }, Encoding.UTF8);
         } catch (Exception e) { Log.Write("Réglages non enregistrés : " + e.Message); }
     }
@@ -114,6 +120,7 @@ class Display {
     bool down;
     public volatile int State;                                 // 0 inconnu, 1 joignable, 2 injoignable
     public volatile string Ip = "";
+    volatile string sendName;                                  // pseudo à envoyer à l'écran
 
     public Display(Config c) {
         cfg = c;
@@ -127,6 +134,23 @@ class Display {
     }
     public void Score(Params p) { lock (L) live = p; wake.Set(); }
     public void AddressChanged() { lock (L) baseUrl = null; down = false; State = 0; wake.Set(); }
+
+    public void SendPseudo(string s) { sendName = s; wake.Set(); }
+
+    // Le pseudo est réglé à un seul endroit : l'application reprend celui de l'écran
+    void ReadPseudo(string json) {
+        Obj o = null;
+        try { o = Json.Parse(json) as Obj; } catch (Exception) { }
+        object v;
+        if (o == null || !o.TryGetValue("pseudo", out v)) return;
+        string s = (Convert.ToString(v) ?? "").Trim();
+        if (s == "" || s == "Joueur" || sendName != null) return;            // "Joueur" : écran pas encore réglé
+        if (string.Equals(s, cfg.Pseudo, StringComparison.OrdinalIgnoreCase)) return;
+        if (Encoding.UTF8.GetByteCount(s) >= 15 && cfg.Pseudo.StartsWith(s, StringComparison.OrdinalIgnoreCase)) return;   // coupé à 16 par l'écran
+        cfg.Pseudo = s;
+        cfg.Save();
+        Log.Write("Pseudo repris de l'écran : " + s);
+    }
 
     string Base() {
         string b, url;
@@ -142,12 +166,14 @@ class Display {
             }
         throw new WebException("adresse introuvable");
     }
-    bool Get(string path) {                                    // true = l'écran a répondu
+    bool Get(string path) { string b; return Get(path, out b); }
+    bool Get(string path, out string body) {                   // true = l'écran a répondu
+        body = null;
         try {
             HttpWebRequest r = (HttpWebRequest)WebRequest.Create(Base() + path);
             r.Proxy = null; r.Timeout = r.ReadWriteTimeout = 3000; r.KeepAlive = false;
             using (WebResponse w = r.GetResponse())
-            using (Stream s = w.GetResponseStream()) { byte[] b = new byte[4096]; while (s.Read(b, 0, b.Length) > 0) { } }
+            using (StreamReader s = new StreamReader(w.GetResponseStream(), Encoding.UTF8)) body = s.ReadToEnd();
             if (State != 1) Log.Write("Écran connecté (" + Ip + ")");
             down = false; State = 1;
             return true;
@@ -190,7 +216,12 @@ class Display {
                 retry.RemoveAt(0);
                 idle = false;
             }
-            if (idle || State == 0) Get("/api");               // simple test de présence
+            string name = sendName, json;
+            if (name != null && Get("/save?js=1&pseudo=" + Uri.EscapeDataString(name))) {
+                if (sendName == name) sendName = null;
+                Log.Write("Pseudo envoyé à l'écran");
+            }
+            if ((idle || State == 0) && Get("/api", out json) && json != null) ReadPseudo(json);   // présence + pseudo
         }
     }
 }
@@ -327,7 +358,7 @@ class Match {
         else { Finish(); if (!started || over) return; }
         int[] pl;
         bool ranked = Playlists.TryGetValue(playlist, out pl) && pl[1] == 1;
-        if (cfg.QuitIsLoss && ranked && team >= 0 && played) {
+        if (ranked && team >= 0 && played) {
             Log.Write("Match compétitif quitté : compté comme défaite");
             Result(false, score);
         } else {
@@ -582,9 +613,9 @@ class MainForm : Form {
     readonly GameLink game;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Icon[] icons = new Icon[3];
-    readonly Label lGame = new Label(), lScreen = new Label(), lApi = new Label();
+    readonly Label lGame = new Label(), lScreen = new Label(), lApi = new Label(), lLast = new Label();
     readonly TextBox tPseudo = new TextBox(), tUrl = new TextBox(), tLog = new TextBox();
-    readonly CheckBox cBoot = new CheckBox(), cQuit = new CheckBox();
+    readonly CheckBox cBoot = new CheckBox(), cLog = new CheckBox();
     readonly ToolStripMenuItem mBoot = new ToolStripMenuItem("Démarrer avec Windows");
     readonly Button bSave = new Button(), bTest = new Button(), bApi = new Button();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
@@ -603,8 +634,8 @@ class MainForm : Form {
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(470, 580);
-        MinimumSize = new Size(420, 480);
+        ClientSize = new Size(470, 300);
+        MinimumSize = new Size(440, 310);
         MaximizeBox = false;
         Icon baseIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
         Icon = baseIcon;
@@ -628,11 +659,12 @@ class MainForm : Form {
         tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Open(); };
         tray.Visible = true;
 
-        if (cfg.Pseudo == "") Log.Write("Bienvenue ! Écris ton pseudo Rocket League, puis clique sur Enregistrer.");
+        if (cfg.Pseudo == "") Log.Write("Bienvenue ! Écris ton pseudo en jeu, puis Enregistrer.");
         timer.Interval = 400;
         timer.Tick += (s, e) => Tick();
         timer.Start();
         if (hidden) { WindowState = FormWindowState.Minimized; ShowInTaskbar = false; }
+        Load += (s, e) => ShowLog(cfg.LogOn);
         Shown += (s, e) => { if (hidden) Hide(); };
     }
 
@@ -671,18 +703,22 @@ class MainForm : Form {
 
         cBoot.Text = "Démarrer avec Windows"; cBoot.AutoSize = true; cBoot.Margin = new Padding(3, 12, 3, 2);
         cBoot.CheckedChanged += (s, e) => BootChanged();
-        cQuit.Text = "Quitter un match compétitif compte comme une défaite"; cQuit.AutoSize = true;
-        cQuit.Checked = cfg.QuitIsLoss;
-        cQuit.CheckedChanged += (s, e) => { cfg.QuitIsLoss = cQuit.Checked; cfg.Save(); };
-        foreach (CheckBox c in new[] { cBoot, cQuit }) { t.Controls.Add(c, 0, r); t.SetColumnSpan(c, 3); r++; }
+        t.Controls.Add(cBoot, 0, r); t.SetColumnSpan(cBoot, 3); r++;
 
         FlowLayoutPanel f = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 8, 0, 8), WrapContents = true };
         bTest.Text = "Tester l'écran"; bTest.AutoSize = true; bTest.Padding = new Padding(6, 2, 6, 2);
         bTest.Click += (s, e) => Test();
         Button web = new Button { Text = "Page web de l'écran", AutoSize = true, Padding = new Padding(6, 2, 6, 2) };
         web.Click += (s, e) => Web();
-        f.Controls.Add(bTest); f.Controls.Add(web);
+        cLog.Text = "Journal"; cLog.Appearance = Appearance.Button; cLog.AutoSize = true; cLog.Padding = new Padding(6, 2, 6, 2);
+        cLog.TextAlign = ContentAlignment.MiddleCenter; cLog.Checked = cfg.LogOn;
+        cLog.CheckedChanged += (s, e) => { cfg.LogOn = cLog.Checked; cfg.Save(); Log.Enable(cLog.Checked); ShowLog(true); };
+        f.Controls.Add(bTest); f.Controls.Add(web); f.Controls.Add(cLog);
+        cLog.MinimumSize = new Size(0, web.PreferredSize.Height);
         t.Controls.Add(f, 0, r); t.SetColumnSpan(f, 3); r++;
+
+        lLast.Dock = DockStyle.Fill; lLast.AutoEllipsis = true; lLast.ForeColor = Color.DimGray; lLast.Height = 22;
+        t.Controls.Add(lLast, 0, r); t.SetColumnSpan(lLast, 3); r++;
 
         tLog.Multiline = true; tLog.ReadOnly = true; tLog.ScrollBars = ScrollBars.Vertical; tLog.Dock = DockStyle.Fill;
         tLog.BackColor = Color.FromArgb(16, 24, 52); tLog.ForeColor = Color.Gainsboro;
@@ -709,6 +745,16 @@ class MainForm : Form {
         }
     }
 
+    // Journal coupé : petite fenêtre, avec seulement le dernier message
+    void ShowLog(bool resize) {
+        tLog.Visible = cfg.LogOn;
+        lLast.Visible = !cfg.LogOn;
+        logV = -1;
+        if (!resize || WindowState != FormWindowState.Normal) return;
+        float k;
+        using (Graphics g = CreateGraphics()) k = g.DpiY / 96f;
+        Height += (int)((cfg.LogOn ? 250 : -250) * k);
+    }
     void ShowApi(bool on) {
         lApi.Text = on ? "activées" : "à activer";
         lApi.ForeColor = on ? Color.FromArgb(20, 140, 60) : Color.Firebrick;
@@ -753,7 +799,9 @@ class MainForm : Form {
                 "RL Bridge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
+        bool renamed = cfg.Pseudo != tPseudo.Text.Trim();
         cfg.Pseudo = tPseudo.Text.Trim(); cfg.Url = u; cfg.Save();
+        if (renamed) screen.SendPseudo(cfg.Pseudo);
         tUrl.Text = u.Substring(7);
         bSave.Enabled = false;
         screen.AddressChanged();
@@ -808,9 +856,12 @@ class MainForm : Form {
         if (lGame.Text != g) { lGame.Text = g; lGame.ForeColor = game.Connected ? ok : grey; }
         if (lScreen.Text != e) { lScreen.Text = e; lScreen.ForeColor = screen.State == 1 ? ok : screen.State == 2 ? Color.Firebrick : grey; }
         bTest.Enabled = !testing;
+        if (!bSave.Enabled && tPseudo.Text != cfg.Pseudo) { tPseudo.Text = cfg.Pseudo; bSave.Enabled = false; }
         if (game.Connected && bApi.Visible) ShowApi(true);     // le jeu répond : c'est forcément activé
         if (logV != Log.Version) {
             logV = Log.Version;
+            lLast.Text = Log.Last;
+            if (!cfg.LogOn) return;
             tLog.Text = Log.Text();
             tLog.SelectionStart = tLog.TextLength;
             tLog.ScrollToCaret();
@@ -892,7 +943,7 @@ static class Program {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Config cfg = new Config();
-            Log.Init(Path.Combine(cfg.Dir, "rl_bridge.log"));
+            Log.Init(Path.Combine(cfg.Dir, "rl_bridge.log"), cfg.LogOn);
             RemoveOld();
             try { Autostart.Refresh(); } catch (Exception) { }
             form = new MainForm(cfg, Array.IndexOf(args, "--tray") >= 0);

@@ -4,7 +4,7 @@ name: Construire
 
 on:
   push:
-    branches: [main, installation-facile]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

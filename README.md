@@ -46,7 +46,7 @@ L'écran redémarre et affiche ton rang. Son adresse est écrite tout en bas.
 1. Télécharge **RLBridge.exe** dans la [dernière version](https://github.com/UltraFlashers/goaldock/releases/latest).
 2. Mets-le dans un dossier qui ne bougera plus, par exemple `Documents\GoalDock`, puis ouvre-le.
 3. Si Windows affiche un avertissement, clique sur **Informations complémentaires**, puis **Exécuter quand même**. L'application n'est pas signée, mais son [code est ici](app-pc/RLBridge.cs).
-4. Écris ton **pseudo en jeu**, puis **Enregistrer**.
+4. Écris ton **pseudo en jeu**, puis **Enregistrer**. Il est envoyé à l'écran. Si tu l'as déjà réglé sur `rocket.local`, l'application le reprend toute seule.
 5. Rocket League fermé, clique sur **Activer** à côté de « Données du jeu ».
 6. Coche **Démarrer avec Windows**.
 
@@ -58,6 +58,8 @@ Clique sur **Tester l'écran** : un faux match doit s'afficher pendant environ 2
 
 Sur ton téléphone, ouvre `http://rocket.local` pour régler tes rangs, que le jeu ne communique pas.
 
+Bon à savoir : quitter un match compétitif avant la fin compte comme une défaite dans tes statistiques.
+
 ## Ça ne marche pas ?
 
 | Problème | Solution |
@@ -65,12 +67,12 @@ Sur ton téléphone, ouvre `http://rocket.local` pour régler tes rangs, que le 
 | Aucun port n'apparaît pendant l'installation | Change de câble USB. Sinon, garde **BOOT** appuyé en branchant l'écran |
 | L'écran revient toujours à « Réglage Wi-Fi » | Le mot de passe est faux, ou le réseau est en 5 GHz uniquement |
 | `rocket.local` ne s'ouvre pas | Utilise l'adresse écrite en bas de l'écran, par exemple `http://192.168.1.42` |
-| L'application affiche « Écran : injoignable » | Écris cette même adresse dans « Adresse de l'écran », puis **Enregistrer** |
+| L'application affiche « Écran : injoignable » | Remplace `rocket.local` par cette même adresse dans « Adresse de l'écran », puis **Enregistrer** |
 | L'application reste « en attente du jeu » | Clique sur **Activer**, puis relance Rocket League |
 | « Activer » est refusé par Windows | Relance l'application en administrateur, juste pour cette étape |
 | Le score s'affiche, mais pas mes victoires | Vérifie que ton pseudo est écrit exactement comme en jeu |
 
-Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/issues) avec le texte affiché dans la fenêtre de RL Bridge.
+Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/issues) avec le texte du journal (bouton **Journal** dans RL Bridge).
 
 ## Pour aller plus loin
 
