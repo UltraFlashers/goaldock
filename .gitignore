@@ -5,6 +5,8 @@ secret.h
 PNG Rang/
 icons/
 boot.png
+!ecran/carte-sd/icons/
+!ecran/carte-sd/boot.png
 
 # Fichiers générés
 *.exe

@@ -13,9 +13,9 @@ Pour une installation simple, suis le [guide principal](../README.md). Cette pag
 
 Pour écrire le Wi-Fi dans le programme, copie `secret.example.h` sous le nom `secret.h` dans le même dossier. Git l'ignore.
 
-## Icônes (facultatif)
+## Carte SD (facultatif)
 
-Sans carte SD, l'écran dessine ses propres écussons. Pour utiliser tes images, mets des PNG dans `/icons` : `Bronze1.png` à `Bronze3.png`, puis `Silver`, `Gold`, `Platinum`, `Diamond`, `Champion`, `Grand_champion`, et `Supersonic_legend.png`. Une image `/boot.png` s'affiche au démarrage.
+Les écussons et l'image de démarrage sont dans [`carte-sd/`](carte-sd/LISEZ-MOI.md), prêts à copier.
 
 ## Modifier le site
 

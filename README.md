@@ -17,6 +17,7 @@ Un petit écran de bureau pour Rocket League : score en direct, annonce des buts
 | Un câble USB-C **de données** (pas seulement de charge) | Oui |
 | Un PC Windows 10 ou 11 avec Rocket League | Oui |
 | Un Wi-Fi **2,4 GHz**, le même réseau que le PC | Oui |
+| Une carte micro SD en FAT32, pour les [écussons](ecran/carte-sd/LISEZ-MOI.md) | Non |
 | Un anneau de 16 LED WS2812B | Non |
 | Une imprimante 3D, pour le [socle](socle-3d/) | Non |
 
@@ -60,6 +61,12 @@ Sur ton téléphone, ouvre `http://rocket.local` pour régler tes rangs, que le 
 
 Bon à savoir : quitter un match compétitif avant la fin compte comme une défaite dans tes statistiques.
 
+### En option : les écussons sur carte SD
+
+Copie **le contenu** du dossier [`ecran/carte-sd`](ecran/carte-sd/) (le dossier `icons` et `boot.png`) à la racine d'une carte micro SD en FAT32, puis insère-la écran débranché. Le détail est [ici](ecran/carte-sd/LISEZ-MOI.md).
+
+![Écussons GoalDock](docs/images/ecussons.png)
+
 ## Ça ne marche pas ?
 
 | Problème | Solution |
@@ -70,6 +77,7 @@ Bon à savoir : quitter un match compétitif avant la fin compte comme une défa
 | L'application affiche « Écran : injoignable » | Remplace `rocket.local` par cette même adresse dans « Adresse de l'écran », puis **Enregistrer** |
 | L'application reste « en attente du jeu » | Clique sur **Activer**, puis relance Rocket League |
 | « Activer » est refusé par Windows | Relance l'application en administrateur, juste pour cette étape |
+| Les écussons de la carte SD ne s'affichent pas | Vérifie que `icons` est à la racine de la carte, que les noms sont identiques, puis rebranche l'écran |
 | Le score s'affiche, mais pas mes victoires | Vérifie que ton pseudo est écrit exactement comme en jeu |
 
 Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/issues) avec le texte du journal (bouton **Journal** dans RL Bridge).
