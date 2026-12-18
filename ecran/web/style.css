@@ -127,3 +127,10 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1.5rem;margin:0}dt{colo
 }
 @media(max-width:480px){.grid2{grid-template-columns:1fr}.steps{flex-direction:column;gap:.5rem}.rank{grid-template-columns:52px 1fr auto}.rank .badge{width:52px;height:52px}}
 @media(prefers-reduced-motion:reduce){.goal.on{animation:none}}
+
+#nets{margin-bottom:1.4rem}
+#nets button{display:flex;width:100%;justify-content:space-between;background:none;border-top:1px solid var(--trait);padding:.9rem .4rem;font-size:1.25rem;text-align:left}
+#nets button[aria-pressed=true]{background:var(--craie);color:var(--nuit)}
+#nets small{font:500 .85rem Saira,sans-serif;opacity:.75}
+#wf label{max-width:26rem;margin-bottom:.9rem}
+#wdone li{margin:.5rem 0}

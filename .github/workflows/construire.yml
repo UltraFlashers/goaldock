@@ -1,0 +1,85 @@
+# Compile le programme de l'écran et l'application PC.
+# Un tag « v1.2.3 » crée aussi la Release ; la page d'installation est publiée si le dépôt est public.
+name: Construire
+
+on:
+  push:
+    branches: [main, installation-facile]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CORE: 3.3.12        # pas de 4.x : Arduino_GFX ne compile pas avec sur l'ESP32-C6
+  FQBN: esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=huge_app
+
+jobs:
+  ecran:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Site à jour dans le programme
+        run: python3 ecran/web/build.py && git diff --exit-code ecran/GoalDock/web_assets.h
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Bibliothèques
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@$CORE
+          arduino-cli lib install "GFX Library for Arduino@1.6.8" "Adafruit GFX Library" "Adafruit NeoPixel" "PNGdec"
+      - name: Compiler
+        run: arduino-cli compile --fqbn "$FQBN" --output-dir build ecran/GoalDock
+      - name: Préparer la page d'installation
+        run: |
+          mkdir site
+          cp -r installation/. site/
+          cp build/GoalDock.ino.bootloader.bin site/bootloader.bin
+          cp build/GoalDock.ino.partitions.bin site/partitions.bin
+          cp build/GoalDock.ino.bin site/goaldock.bin
+          cp "$(find ~/.arduino15 -name boot_app0.bin | head -1)" site/boot_app0.bin
+          V="${GITHUB_REF_NAME#v}"; case "$GITHUB_REF" in refs/tags/*) ;; *) V="test";; esac
+          sed -i "s/VERSION/$V/" site/manifest.json
+      - uses: actions/upload-artifact@v4
+        with: { name: page-installation, path: site }
+
+  app-pc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler RLBridge.exe
+        shell: cmd
+        run: call app-pc\compiler.bat < nul
+      - shell: pwsh
+        run: if (-not (Test-Path app-pc/RLBridge.exe)) { throw "RLBridge.exe absent" }
+      - uses: actions/upload-artifact@v4
+        with: { name: RLBridge, path: app-pc/RLBridge.exe }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ecran, app-pc]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: |
+          (cd page-installation && zip -r ../GoalDock-ecran.zip *.bin manifest.json)
+          gh release create "$GITHUB_REF_NAME" RLBridge/RLBridge.exe GoalDock-ecran.zip --repo "$GITHUB_REPOSITORY" --title "GoalDock $GITHUB_REF_NAME" --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+
+  page:
+    if: startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private
+    needs: ecran
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: page-installation, path: site }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: d
+        uses: actions/deploy-pages@v4

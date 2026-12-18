@@ -2,15 +2,16 @@
 
 ![Pages de l'écran](../docs/images/ecran.png)
 
-## Flasher
+Pour une installation simple, suis le [guide principal](../README.md). Cette page est pour ceux qui veulent modifier le programme.
 
-1. Dans l'IDE Arduino, installe le core **esp32 d'Espressif en version 3.3.x**. Avec la 4.0.0, la bibliothèque d'écran ne compile pas sur l'ESP32-C6.
+## Compiler avec l'IDE Arduino
+
+1. Installe le core **esp32 d'Espressif en version 3.3.x**. Avec la 4.0.0, la bibliothèque d'écran ne compile pas sur l'ESP32-C6.
 2. Installe ces bibliothèques : `GFX Library for Arduino`, `Adafruit GFX Library`, `Adafruit NeoPixel`, `PNGdec`.
-3. Dans `GoalDock/`, copie `secret.example.h` sous le nom `secret.h` et mets-y ton Wi-Fi.
-4. Ouvre `GoalDock/GoalDock.ino`, choisis **ESP32C6 Dev Module** et **USB CDC On Boot : Enabled**, puis téléverse.
-5. Ouvre `http://rocket.local`, ou l'adresse affichée en bas de l'écran.
+3. Ouvre `GoalDock/GoalDock.ino` et choisis **ESP32C6 Dev Module**, **USB CDC On Boot : Enabled** et **Partition Scheme : Huge APP**.
+4. Téléverse. Le Wi-Fi se règle ensuite depuis le téléphone.
 
-Si le Wi-Fi est introuvable, l'écran crée son propre réseau, nommé `Rocket` : ouvre alors `http://192.168.4.1`.
+Pour écrire le Wi-Fi dans le programme, copie `secret.example.h` sous le nom `secret.h` dans le même dossier. Git l'ignore.
 
 ## Icônes (facultatif)
 

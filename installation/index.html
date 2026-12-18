@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Installer GoalDock</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+body{margin:0;background:#0c1546;color:#f3f6ff;font:500 1.1rem/1.55 system-ui,sans-serif}
+header{background:linear-gradient(107deg,#1f6bff 0 49.7%,#fff 49.7% 50.3%,#ff7a1a 50.3%);padding:4.5rem 1.2rem}
+h1{font-size:clamp(2.8rem,9vw,5.5rem);line-height:.95;margin:0 auto;max-width:44rem;font-weight:800}
+main{max-width:44rem;margin:auto;padding:2rem 1.2rem 4rem}
+li{margin:.7rem 0}a{color:inherit}
+button{font:700 1.25rem system-ui,sans-serif;background:#f3f6ff;color:#0c1546;border:0;padding:1rem 1.6rem;cursor:pointer}
+:focus-visible{outline:3px solid #ff7a1a;outline-offset:3px}
+.no{background:#142065;padding:1rem 1.2rem}
+</style>
+</head>
+<body>
+<header><h1>Installer GoalDock</h1></header>
+<main>
+<p>L'installation se fait depuis cette page, en 2 minutes environ. Il te faut un ordinateur avec <b>Chrome</b> ou <b>Edge</b>, et un câble USB-C qui transmet les données.</p>
+<ol>
+<li>Branche l'écran à l'ordinateur.</li>
+<li>Clique sur le bouton, puis choisis le port proposé (« USB JTAG/serial » ou « USB Serial »).</li>
+<li>Choisis <b>Install GoalDock</b>. Pour une mise à jour, refuse l'effacement si tu veux garder tes matchs.</li>
+</ol>
+<esp-web-install-button manifest="manifest.json">
+  <button slot="activate">Installer sur l'écran</button>
+  <p class="no" slot="unsupported">Ce navigateur ne peut pas installer l'écran. Ouvre cette page avec Chrome ou Edge, sur un ordinateur.</p>
+  <p class="no" slot="not-allowed">La page doit être ouverte en https pour installer l'écran.</p>
+</esp-web-install-button>
+<h2>Aucun port n'apparaît ?</h2>
+<p>Essaie un autre câble : beaucoup servent seulement à charger. Sinon, débranche l'écran, garde le bouton <b>BOOT</b> appuyé, rebranche, puis relâche.</p>
+<h2>Et après ?</h2>
+<p>L'écran affiche « Réglage Wi-Fi ». Suis ses 3 étapes avec ton téléphone.</p>
+</main>
+</body>
+</html>

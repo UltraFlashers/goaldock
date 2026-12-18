@@ -6,7 +6,7 @@ import http.server, json, random, sys, time, urllib.parse
 import build
 random.seed(7)
 DIRECT, T0 = "--direct" in sys.argv, time.time()
-cfg = dict(pseudo="Joueur", show=[1, 1, 1, 0, 0, 0, 0, 0], page=[1, 1, 1, 1], rot=8, bright=80, ledb=60, ip="192.168.1.42", sd=False, ver="1.0.0", rssi=-54, up=8040)
+cfg = dict(pseudo="Joueur", show=[1, 1, 1, 0, 0, 0, 0, 0], page=[1, 1, 1, 1], rot=8, bright=80, ledb=60, ip="192.168.1.42", sd=False, wifi="Maison", setup=False, ver="1.0.0", rssi=-54, up=8040)
 MODES = ["1v1 Duel", "2v2 Doubles", "3v3 Standard", "Hoops", "Rumble", "Dropshot", "Snow Day", "Heatseeker"]
 ranks = [dict(m=i, mode=MODES[i], r=r, tier=t, div=d, mmr=m) for i, (r, t, d, m) in enumerate([(3, 2, 3, 724), (4, 2, 2, 936), (3, 2, 3, 749), (2, 3, 4, 629), (0, 1, 1, 0), (2, 2, 4, 543), (0, 1, 1, 0), (0, 1, 1, 0)])]
 hist, rev, now = [], 1, int(time.time())
@@ -23,7 +23,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         global rev
         u = urllib.parse.urlsplit(s.path); q = dict(urllib.parse.parse_qsl(u.query)); p = u.path
-        if p in ("/", "/stats", "/rangs", "/reglages"): return s.out(build.page().encode(), "text/html; charset=utf-8")
+        if p in ("/", "/stats", "/rangs", "/reglages", "/wifi"): return s.out(build.page().encode(), "text/html; charset=utf-8")
+        if p == "/scan": return s.out([dict(s="Maison", r=-48, l=1), dict(s="Voisin_5", r=-79, l=1), dict(s="Maison", r=-70, l=1), dict(s="Atelier <1>", r=-66, l=0)])
         if p == "/config": return s.out(cfg)
         if p == "/all": return s.out([dict(r, show=bool(cfg["show"][r["m"]])) for r in ranks])
         if p == "/live":

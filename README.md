@@ -4,45 +4,90 @@ Un petit écran de bureau pour Rocket League : score en direct, annonce des buts
 
 ![Le site pendant un match](docs/images/site-match.png)
 
-## Ce qu'il fait
-
-- **En match** : score, chrono, prolongation, puis buteur et vitesse du tir à chaque but
-- **Entre les matchs** : tes rangs, tes statistiques 1v1, 2v2 et 3v3, et tes 5 derniers matchs
-- **Sur `http://rocket.local`** : match en direct, statistiques détaillées, rangs et réglages, depuis un téléphone ou un ordinateur
+- **En match** : score, chrono, buteur et vitesse du tir
+- **Entre les matchs** : tes rangs, tes statistiques et tes 5 derniers matchs
+- **Sur ton téléphone** : tout le détail et les réglages, sur `http://rocket.local`
 - **Sans mod** : les données viennent de la [Stats API officielle](https://www.rocketleague.com/en/developer/stats-api) du jeu
 
-## Comment ça marche
+## Ce qu'il te faut
 
-```
-Rocket League  ->  RL Bridge (PC Windows)  ->  Wi-Fi  ->  ESP32 + écran  ->  site web
-```
+| Matériel | Obligatoire ? |
+|---|---|
+| Un écran **Waveshare ESP32-C6-LCD-1.47** | Oui |
+| Un câble USB-C **de données** (pas seulement de charge) | Oui |
+| Un PC Windows 10 ou 11 avec Rocket League | Oui |
+| Un Wi-Fi **2,4 GHz**, le même réseau que le PC | Oui |
+| Un anneau de 16 LED WS2812B | Non |
+| Une imprimante 3D, pour le [socle](socle-3d/) | Non |
 
-Le jeu ne diffuse ses données que sur le PC. RL Bridge les lit et les envoie à l'écran.
+Aucune soudure sans l'anneau LED, et rien à programmer.
 
-## Le dépôt
+## Installation
+
+### Étape 1 : installer l'écran
+
+1. Sur un ordinateur, ouvre **[la page d'installation](https://ultraflashers.github.io/goaldock/)** avec Chrome ou Edge.
+2. Branche l'écran en USB.
+3. Clique sur **Installer sur l'écran** et suis les indications.
+
+### Étape 2 : le connecter au Wi-Fi
+
+<img src="docs/images/reglage-wifi.png" width="150" align="right" alt="Écran de réglage Wi-Fi">
+
+1. Sur ton téléphone, rejoins le réseau **GoalDock**, mot de passe **goaldock**.
+2. La page de réglage s'ouvre seule. Sinon, ouvre `http://192.168.4.1`.
+3. Choisis ton Wi-Fi, écris son mot de passe, puis **Connecter l'écran**.
+4. Remets ton téléphone sur ton Wi-Fi habituel.
+
+L'écran redémarre et affiche ton rang. Son adresse est écrite tout en bas.
+
+### Étape 3 : installer l'application sur le PC
+
+1. Télécharge **RLBridge.exe** dans la [dernière version](https://github.com/UltraFlashers/goaldock/releases/latest).
+2. Mets-le dans un dossier qui ne bougera plus, par exemple `Documents\GoalDock`, puis ouvre-le.
+3. Si Windows affiche un avertissement, clique sur **Informations complémentaires**, puis **Exécuter quand même**. L'application n'est pas signée, mais son [code est ici](app-pc/RLBridge.cs).
+4. Écris ton **pseudo en jeu**, puis **Enregistrer**.
+5. Rocket League fermé, clique sur **Activer** à côté de « Données du jeu ».
+6. Coche **Démarrer avec Windows**.
+
+![L'application PC](docs/images/app-pc.png)
+
+### Étape 4 : vérifier
+
+Clique sur **Tester l'écran** : un faux match doit s'afficher pendant environ 20 secondes. Ensuite, lance Rocket League et joue.
+
+Sur ton téléphone, ouvre `http://rocket.local` pour régler tes rangs, que le jeu ne communique pas.
+
+## Ça ne marche pas ?
+
+| Problème | Solution |
+|---|---|
+| Aucun port n'apparaît pendant l'installation | Change de câble USB. Sinon, garde **BOOT** appuyé en branchant l'écran |
+| L'écran revient toujours à « Réglage Wi-Fi » | Le mot de passe est faux, ou le réseau est en 5 GHz uniquement |
+| `rocket.local` ne s'ouvre pas | Utilise l'adresse écrite en bas de l'écran, par exemple `http://192.168.1.42` |
+| L'application affiche « Écran : injoignable » | Écris cette même adresse dans « Adresse de l'écran », puis **Enregistrer** |
+| L'application reste « en attente du jeu » | Clique sur **Activer**, puis relance Rocket League |
+| « Activer » est refusé par Windows | Relance l'application en administrateur, juste pour cette étape |
+| Le score s'affiche, mais pas mes victoires | Vérifie que ton pseudo est écrit exactement comme en jeu |
+
+Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/issues) avec le texte affiché dans la fenêtre de RL Bridge.
+
+## Pour aller plus loin
 
 | Dossier | Contenu |
 |---|---|
 | [`ecran/`](ecran/) | Le programme de l'ESP32 et le site web |
 | [`app-pc/`](app-pc/) | RL Bridge, l'application Windows |
 | [`socle-3d/`](socle-3d/) | Le socle à imprimer |
-| [`docs/`](docs/) | L'API de l'écran et les images |
+| [`docs/api.md`](docs/api.md) | L'API de l'écran, pour la domotique |
 
-## Installation
+```
+Rocket League  ->  RL Bridge (PC)  ->  Wi-Fi  ->  ESP32 + écran  ->  site web
+```
 
-1. **Écran** : suis [`ecran/README.md`](ecran/README.md).
-2. **PC** : suis [`app-pc/README.md`](app-pc/README.md).
-3. **Socle** (facultatif) : suis [`socle-3d/README.md`](socle-3d/README.md).
+**LED (facultatif)** : données sur la broche **GPIO 1**, plus 5V et GND. Limite la luminosité si l'écran est alimenté par un port USB.
 
-## Matériel
-
-- Waveshare ESP32-C6-LCD-1.47
-- Anneau ou ruban WS2812B, 16 LED (facultatif)
-- Carte micro SD en FAT32 (facultative, pour tes propres icônes)
-
-## À venir
-
-- Prise en charge d'un autre écran
+**À venir** : prise en charge d'un autre écran.
 
 ## Licence et mentions
 

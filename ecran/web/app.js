@@ -23,13 +23,13 @@ function badge(j){
 document.addEventListener('load',e=>{const t=e.target;if(t.matches&&t.matches('.badge img')){t.hidden=false;t.previousElementSibling.remove();}},true);
 
 /* ---- navigation ---- */
-const pages={'/':'match','/stats':'stats','/rangs':'rangs','/reglages':'reglages'};
+const pages={'/':'match','/stats':'stats','/rangs':'rangs','/reglages':'reglages','/wifi':'wifi'};
 function route(){
   const p=pages[location.pathname]||'match';
   $$('.page').forEach(s=>s.hidden=s.id!='p-'+p);
   $$('nav a').forEach(a=>(pages[a.getAttribute('href')]==p?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')));
   document.title=(p=='match'?'':$('#p-'+p+' h1').textContent+' - ')+'GoalDock';
-  if(p=='rangs')loadRanks();if(p=='reglages')loadSet();
+  if(p=='rangs')loadRanks();if(p=='reglages')loadSet();if(p=='wifi')scan();
 }
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-go]');if(!a||e.metaKey||e.ctrlKey)return;e.preventDefault();history.pushState(0,'',a.getAttribute('href'));route();scrollTo(0,0);});
 addEventListener('popstate',route);
@@ -161,12 +161,24 @@ function loadSet(){get('/config').then(c=>{C=c;
   <p class="sub">Les rangs à afficher se choisissent dans la page Rangs.</p>
   <label class="f" style="margin-top:1rem">Changer de page toutes les <output>${c.rot}</output> secondes<input type="range" data-k="rot" min="2" max="60" value="${Math.min(c.rot,60)}"></label></fieldset>
   <fieldset><legend>Luminosité</legend><label class="f">Écran, <output>${c.bright}</output> %<input type="range" data-k="bright" min="5" max="100" value="${c.bright}"></label><label class="f">LED, <output>${c.ledb}</output> %<input type="range" data-k="ledb" min="0" max="100" value="${c.ledb}"></label></fieldset>
-  <fieldset><legend>À propos</legend><dl><dt>Version</dt><dd>${esc(c.ver)}</dd><dt>Adresse</dt><dd>${esc(c.ip)}</dd><dt>Signal Wi-Fi</dt><dd>${c.rssi} dBm</dd><dt>Carte SD</dt><dd>${c.sd?'détectée':'absente, les écussons dessinés sont utilisés'}</dd><dt>Allumé depuis</dt><dd>${Math.floor(c.up/3600)} h ${Math.floor(c.up/60)%60} min</dd></dl></fieldset>`;}).catch(fail);}
+  <fieldset><legend>À propos</legend><dl><dt>Version</dt><dd>${esc(c.ver)}</dd><dt>Adresse</dt><dd>${esc(c.ip)}</dd><dt>Wi-Fi</dt><dd>${esc(c.wifi)}, signal ${c.rssi} dBm. <a href="/wifi" data-go>Changer de réseau</a></dd><dt>Carte SD</dt><dd>${c.sd?'détectée':'absente, les écussons dessinés sont utilisés'}</dd><dt>Allumé depuis</dt><dd>${Math.floor(c.up/3600)} h ${Math.floor(c.up/60)%60} min</dd></dl></fieldset>`;}).catch(fail);}
 $('#set').onsubmit=e=>{e.preventDefault();const v=e.target.pseudo.value.trim();if(!v)return toast('Écris un pseudo avant d\'enregistrer');save({pseudo:v}).then(()=>toast('Pseudo enregistré')).catch(fail);};
 let prev=0;
 $('#set').oninput=e=>{const k=e.target.dataset.k;if(e.target.type!='range')return;e.target.parentElement.querySelector('output').textContent=e.target.value;
   if(k!='rot'&&Date.now()-prev>200){prev=Date.now();save({tmp:1,[k]:e.target.value}).catch(()=>{});}};   // aperçu immédiat, sans écrire en mémoire
 $('#set').onchange=e=>{const t=e.target,k=t.dataset.k;if(k)save({[k]:t.type=='checkbox'?(t.checked?1:0):t.value}).then(()=>toast('Réglage enregistré')).catch(fail);};
+
+/* ---- Wi-Fi ---- */
+let scanning=false;
+function scan(){
+  if(scanning)return;scanning=true;const n=$('#nets');n.innerHTML='<p class="empty">Recherche des réseaux…</p>';
+  get('/scan').then(l=>{const seen={};l=l.filter(x=>x.s&&!seen[x.s]&&(seen[x.s]=1)).sort((a,b)=>b.r-a.r);
+    n.innerHTML=l.map(x=>`<button type="button" data-ssid="${esc(x.s)}" aria-pressed="false"><span>${esc(x.s)}</span><small>${x.r>-60?'très bon signal':x.r>-75?'bon signal':'signal faible'}${x.l?'':', ouvert'}</small></button>`).join('')||'<p class="empty">Aucun réseau trouvé. Rapproche l\'écran de ta box, puis cherche à nouveau.</p>';
+  }).catch(()=>n.innerHTML='<p class="empty">La recherche a échoué. Réessaie, ou écris le nom du réseau.</p>').finally(()=>scanning=false);
+}
+$('#rescan').onclick=scan;
+$('#nets').onclick=e=>{const b=e.target.closest('[data-ssid]');if(!b)return;$$('#nets button').forEach(x=>x.setAttribute('aria-pressed',x==b));$('#wf').ssid.value=b.dataset.ssid;$('#wf').pass.focus();};
+$('#wf').onsubmit=e=>{e.preventDefault();fetch('/wifi',{method:'POST',body:new URLSearchParams(new FormData(e.target))}).then(r=>{if(!r.ok)throw 0;$('#wf').hidden=true;$('#wdone').hidden=false;}).catch(fail);};
 
 route();poll();
 })();

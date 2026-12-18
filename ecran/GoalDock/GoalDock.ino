@@ -32,6 +32,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <DNSServer.h>
 #include <Preferences.h>
 #include <SPI.h>
 #include <SD.h>
@@ -46,11 +47,22 @@
 
 #define VERSION "1.0.0"
 
-// ====== À MODIFIER ======
-// Identifiants WiFi dans secret.h, jamais publié : copier secret.example.h en secret.h, ici
-// ou dans une bibliothèque perso, ex. ~/Documents/Arduino/libraries/Secrets/secret.h
+// ====== Wi-Fi ======
+// Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
+// le Wi-Fi depuis le téléphone. Facultatif : un fichier secret.h (voir secret.example.h).
+#if __has_include("secret.h")
 #include "secret.h"
-const char* AP_SSID   = "Rocket";      // point d'accès de secours si le WiFi ne répond pas
+#endif
+#ifndef WIFI_SSID
+#define WIFI_SSID ""
+#endif
+#ifndef WIFI_PASS
+#define WIFI_PASS ""
+#endif
+#ifndef AP_PASS
+#define AP_PASS "goaldock"               // mot de passe du réseau de réglage (8 caractères minimum)
+#endif
+const char* AP_SSID = "GoalDock";
 // ========================
 
 // Bus SPI matériel partagé écran + carte SD
@@ -336,6 +348,7 @@ void drawEmblem(int cx, int cy) {
 
 // ---------- Icônes PNG sur carte SD : /icons/<rang>_<tier>.png ----------
 bool sdOk = false;
+extern bool setupMode;                    // défini plus bas, avec le Wi-Fi
 PNG png;
 File pngFile;
 #define ICON_SIZE 140                     // taille max de l'icône à l'écran (px)
@@ -575,7 +588,7 @@ void drawLast5() {
 }
 
 void drawScreen() {
-  if (view != V_RANK) return;               // match en cours : le rang sera redessiné après
+  if (setupMode || view != V_RANK) return;               // match en cours : le rang sera redessiné après
   if (pageNo == P_LAST5) { drawLast5(); return; }
   if (pageNo >= P_STATS) { drawStats(pageNo - P_STATS); return; }
   const uint16_t BG = to565(10, 18, 45);
@@ -774,7 +787,7 @@ void handleConfig() {
   String j = "{\"pseudo\":\"" + jsonText(d.pseudo) + "\",\"page\":[";
   for (int i = 0; i < 4; i++) j += String(i ? "," : "") + (pShow[i] ? "1" : "0");
   j += "],\"rot\":" + String(rotSec) + ",\"bright\":" + String(d.bright) + ",\"ledb\":" + String(d.ledBright) +
-       ",\"ip\":\"" + jsonText(ipText) + "\",\"sd\":" + (sdOk ? "true" : "false") + ",\"ver\":\"" + VERSION +
+       ",\"ip\":\"" + jsonText(ipText) + "\",\"setup\":" + (setupMode ? "true" : "false") + ",\"wifi\":\"" + jsonText(setupMode ? String("") : WiFi.SSID()) + "\",\"sd\":" + (sdOk ? "true" : "false") + ",\"ver\":\"" + VERSION +
        "\",\"rssi\":" + String((int)WiFi.RSSI()) + ",\"up\":" + String(millis() / 1000UL) + "}";
   server.send(200, "application/json", j);
 }
@@ -1015,6 +1028,92 @@ void handleApi() {
   server.send(200, "application/json", j);
 }
 
+// ---------- Wi-Fi : connexion et réglage depuis le téléphone ----------
+DNSServer dns;
+bool setupMode = false;                   // true : l'écran a créé son propre réseau
+String wifiSsid, wifiPass;                // enregistrés depuis le site
+
+bool tryWifi(const String& ssid, const String& pass) {
+  if (ssid == "") return false;
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid.c_str(), pass.c_str());
+  unsigned long t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(250);
+  return WiFi.status() == WL_CONNECTED;
+}
+
+void drawSetup() {
+  const uint16_t BG = to565(10, 18, 45), BLUE = to565(124, 200, 255), OR = to565(255, 150, 40);
+  gfx->fillScreen(BG);
+  gfx->drawRoundRect(1, 1, 170, 318, 20, OR);
+  centerFont("Reglage Wi-Fi", 30, &FreeSansBold9pt7b, 0xFFFF);
+  centerText("1. Sur ton telephone,", 56, 1, BLUE);
+  centerText("rejoins le reseau", 68, 1, BLUE);
+  centerText(AP_SSID, 86, 3, 0xFFFF);
+  centerText("mot de passe", 120, 1, BLUE);
+  centerText(AP_PASS, 134, 2, 0xFFFF);
+  centerText("2. Ouvre la page", 176, 1, BLUE);
+  centerText("192.168.4.1", 192, 2, 0xFFFF);
+  centerText("3. Choisis ton Wi-Fi", 232, 1, BLUE);
+  if (wifiSsid != "") {
+    centerText("Connexion impossible a", 268, 1, OR);
+    centerText(wifiSsid.substring(0, 26), 282, 1, OR);
+  }
+}
+
+void startWifi() {
+  Preferences p;
+  p.begin("wifi", false);
+  wifiSsid = p.getString("ssid", "");
+  wifiPass = p.getString("pass", "");
+  p.end();
+  if (tryWifi(wifiSsid, wifiPass) || tryWifi(WIFI_SSID, WIFI_PASS)) {
+    ipText = WiFi.localIP().toString();
+    if (MDNS.begin("rocket")) ipText = "rocket.local  " + ipText;
+    return;
+  }
+  setupMode = true;
+  if (wifiSsid == "") wifiSsid = WIFI_SSID;
+  WiFi.disconnect();
+  WiFi.mode(WIFI_AP_STA);                 // AP + STA : permet de chercher les réseaux
+  WiFi.softAP(AP_SSID, AP_PASS);
+  dns.start(53, "*", WiFi.softAPIP());    // ouvre la page toute seule sur la plupart des téléphones
+  ipText = "192.168.4.1";
+}
+
+void handleScan() {                       // /scan : réseaux visibles
+  int n = WiFi.scanNetworks();
+  String j = "[";
+  for (int i = 0; i < n && i < 25; i++)
+    j += String(i ? "," : "") + "{\"s\":\"" + jsonText(WiFi.SSID(i)) + "\",\"r\":" + String((int)WiFi.RSSI(i)) +
+         ",\"l\":" + (WiFi.encryptionType(i) == WIFI_AUTH_OPEN ? "0" : "1") + "}";
+  WiFi.scanDelete();
+  server.send(200, "application/json", j + "]");
+}
+
+void handleWifi() {                       // POST /wifi : enregistre et redémarre
+  String ssid = server.arg("ssid"), pass = server.arg("pass");
+  if (ssid == "" || ssid.length() > 32 || pass.length() > 63) {
+    server.send(400, "text/plain", "reseau invalide");
+    return;
+  }
+  Preferences p;
+  p.begin("wifi", false);
+  p.putString("ssid", ssid);
+  p.putString("pass", pass);
+  p.end();
+  server.send(200, "text/plain", "ok");
+  delay(1200);
+  ESP.restart();
+}
+
+void handleNotFound() {
+  if (setupMode) {                        // portail de réglage
+    server.sendHeader("Location", "http://192.168.4.1/wifi");
+    server.send(302, "text/plain", "");
+  } else server.send(404, "text/plain", "page inconnue");
+}
+
 // ---------- Setup / Loop ----------
 void setup() {
   Serial.begin(115200);
@@ -1041,21 +1140,13 @@ void setup() {
   }
   applyBrightness();                           // puis la luminosité enregistrée
 
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(250);
-
-  if (WiFi.status() == WL_CONNECTED) {
-    ipText = WiFi.localIP().toString();
-    if (MDNS.begin("rocket")) ipText = "rocket.local  " + ipText;
-  } else {                                     // secours : point d'accès
-    WiFi.mode(WIFI_AP);
-    WiFi.softAP(AP_SSID, AP_PASS);
-    ipText = String("AP ") + AP_SSID + " 192.168.4.1";
-  }
+  startWifi();
 
   for (const char* u : {"/", "/stats", "/rangs", "/reglages"}) server.on(u, handlePage);
+  server.on("/wifi", HTTP_GET, handlePage);
+  server.on("/wifi", HTTP_POST, handleWifi);
+  server.on("/scan", handleScan);
+  server.onNotFound(handleNotFound);
   server.on("/config", handleConfig);          // réglages
   server.on("/live", handleLive);              // match en direct
   server.on("/save", handleSave);              // GET ou POST
@@ -1070,12 +1161,18 @@ void setup() {
   server.on("/event", handleEvent);            // effets de match (RL Bridge)
   server.begin();
 
-  drawScreen();
+  if (setupMode) drawSetup(); else drawScreen();
 }
 
 void loop() {
   server.handleClient();
   updateLeds();
+  if (setupMode) {                                   // en attente du choix du Wi-Fi
+    dns.processNextRequest();
+    // box peut-être encore en train de démarrer : nouvel essai toutes les 5 min si personne n'est connecté
+    if (wifiSsid != "" && millis() > 300000UL && WiFi.softAPgetStationNum() == 0) ESP.restart();
+    return;
+  }
   updateView();                                      // score, but, fin de match ou rang
 
   // Rotation des pages : passe au mode affiché suivant toutes les rotSec secondes

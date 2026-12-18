@@ -12,6 +12,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
@@ -46,7 +47,7 @@ static class Log {
 }
 
 class Config {
-    public string Dir, Pseudo = "UltraFlashers", Url = "http://rocket.local";
+    public string Dir, Pseudo = "", Url = "http://rocket.local";
     public bool QuitIsLoss = true, TipShown;
     public int GamePort = 49123;
     string PathIni { get { return Path.Combine(Dir, "config.ini"); } }
@@ -243,7 +244,7 @@ class Match {
         if (e != null && !(e is string)) foreach (object x in e) if (x is Obj) l.Add((Obj)x);
         return l;
     }
-    bool IsMe(string name) { return string.Equals(name, cfg.Pseudo, StringComparison.OrdinalIgnoreCase); }
+    bool IsMe(string name) { return cfg.Pseudo != "" && string.Equals(name, cfg.Pseudo, StringComparison.OrdinalIgnoreCase); }
     static int Kmh(object raw) {                               // grandes valeurs = unités Unreal/s, sinon déjà converti
         double v = Num(raw);
         return (int)Math.Round(v > 250 ? v * 0.036 : v);
@@ -461,6 +462,105 @@ class GameLink {
     }
 }
 
+// Active la Stats API dans les fichiers du jeu (elle est coupée par défaut)
+static class GameSetup {
+    const string Section = "[TAGame.MatchStatsExporter_TA]";
+
+    // Dossiers d'installation possibles : Epic Games puis Steam
+    public static List<string> Find() {
+        List<string> l = new List<string>();
+        try {
+            string m = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                @"Epic\EpicGamesLauncher\Data\Manifests");
+            if (Directory.Exists(m)) foreach (string f in Directory.GetFiles(m, "*.item")) {
+                Obj o = Json.Parse(File.ReadAllText(f, Encoding.UTF8)) as Obj;
+                object name, dir;
+                if (o != null && o.TryGetValue("DisplayName", out name) && o.TryGetValue("InstallLocation", out dir)
+                    && Convert.ToString(name).IndexOf("Rocket League", StringComparison.OrdinalIgnoreCase) >= 0)
+                    Add(l, Convert.ToString(dir));
+            }
+        } catch (Exception) { }
+        try {
+            using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) {
+                string s = k == null ? null : k.GetValue("SteamPath") as string;
+                if (s != null) {
+                    Add(l, Path.Combine(s, @"steamapps\common\rocketleague"));
+                    string v = Path.Combine(s, @"steamapps\libraryfolders.vdf");
+                    if (File.Exists(v)) foreach (Match2 x in Match2.All(File.ReadAllText(v, Encoding.UTF8)))
+                        Add(l, Path.Combine(x.Path, @"steamapps\common\rocketleague"));
+                }
+            }
+        } catch (Exception) { }
+        return l;
+    }
+    class Match2 {                                             // "path"  "D:\\Jeux"
+        public string Path;
+        public static IEnumerable<Match2> All(string vdf) {
+            foreach (System.Text.RegularExpressions.Match m in Regex.Matches(vdf, "\"path\"\\s+\"([^\"]+)\""))
+                yield return new Match2 { Path = m.Groups[1].Value.Replace(@"\\", @"\") };
+        }
+    }
+    static void Add(List<string> l, string dir) { if (IsGame(dir) && !l.Contains(dir)) l.Add(dir); }
+    public static bool IsGame(string dir) { return dir != "" && Directory.Exists(Path.Combine(Path.Combine(dir, "TAGame"), "Config")); }
+
+    // Le jeu lit TAStatsAPI.ini, ou DefaultStatsAPI.ini s'il n'existe pas
+    public static string IniPath(string dir) {
+        string c = Path.Combine(Path.Combine(dir, "TAGame"), "Config"), a = Path.Combine(c, "TAStatsAPI.ini");
+        return File.Exists(a) ? a : Path.Combine(c, "DefaultStatsAPI.ini");
+    }
+    static double Value(string text, string key, double def) {
+        bool sec = false;
+        foreach (string line in text.Split('\n')) {
+            string t = line.Trim();
+            if (t.StartsWith("[")) sec = string.Equals(t, Section, StringComparison.OrdinalIgnoreCase);
+            else if (sec && t.StartsWith(key, StringComparison.OrdinalIgnoreCase) && t.Substring(key.Length).TrimStart().StartsWith("=")) {
+                double v;
+                if (double.TryParse(t.Substring(t.IndexOf('=') + 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return v;
+            }
+        }
+        return def;
+    }
+    public static bool IsOn(string text) { return Value(text, "PacketSendRate", 0) > 0 && Value(text, "Port", 49123) > 0; }
+    public static int PortOf(string text) { return (int)Value(text, "Port", 49123); }
+
+    // Met PacketSendRate=2 et un port valide, sans toucher au reste du fichier
+    public static string Enable(string text) {
+        double rate = Value(text, "PacketSendRate", 0), port = Value(text, "Port", 49123);
+        string sr = "PacketSendRate=" + (rate > 0 ? rate : 2).ToString(CultureInfo.InvariantCulture);
+        string sp = "Port=" + (port > 0 ? (int)port : 49123);
+        List<string> res = new List<string>();
+        bool sec = false, done = false;
+        foreach (string line in text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n')) {
+            string t = line.Trim();
+            if (t.StartsWith("[")) {
+                sec = string.Equals(t, Section, StringComparison.OrdinalIgnoreCase);
+                res.Add(line);
+                if (sec && !done) { res.Add(sr); res.Add(sp); done = true; }
+                continue;
+            }
+            if (sec && Regex.IsMatch(t, @"^(PacketSendRate|Port)\s*=", RegexOptions.IgnoreCase)) continue;
+            res.Add(line);
+        }
+        if (!done) {
+            if (res.Count == 1 && res[0] == "") res.Clear();
+            if (res.Count > 0) res.Add("");
+            res.Add(Section); res.Add(sr); res.Add(sp);
+        }
+        return string.Join("\r\n", res.ToArray()) + "\r\n";
+    }
+    public static bool IsOnAt(string dir) {
+        try { string f = IniPath(dir); return File.Exists(f) && IsOn(File.ReadAllText(f)); } catch (Exception) { return false; }
+    }
+    public static int Apply(string dir) {                      // renvoie le port du jeu
+        string f = IniPath(dir), text = File.Exists(f) ? File.ReadAllText(f) : "";
+        if (File.Exists(f) && !File.Exists(f + ".sauvegarde")) File.Copy(f, f + ".sauvegarde");
+        text = Enable(text);
+        File.WriteAllText(f, text, new UTF8Encoding(false));
+        return PortOf(text);
+    }
+    public static bool Running() { return Process.GetProcessesByName("RocketLeague").Length > 0; }
+}
+
 static class Autostart {
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run", Name = "RL Bridge";
     static string Cmd { get { return "\"" + Application.ExecutablePath + "\" --tray"; } }
@@ -482,11 +582,11 @@ class MainForm : Form {
     readonly GameLink game;
     readonly NotifyIcon tray = new NotifyIcon();
     readonly Icon[] icons = new Icon[3];
-    readonly Label lGame = new Label(), lScreen = new Label();
+    readonly Label lGame = new Label(), lScreen = new Label(), lApi = new Label();
     readonly TextBox tPseudo = new TextBox(), tUrl = new TextBox(), tLog = new TextBox();
     readonly CheckBox cBoot = new CheckBox(), cQuit = new CheckBox();
     readonly ToolStripMenuItem mBoot = new ToolStripMenuItem("Démarrer avec Windows");
-    readonly Button bSave = new Button(), bTest = new Button();
+    readonly Button bSave = new Button(), bTest = new Button(), bApi = new Button();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
     bool quitting, loading, testing;
     int logV = -1, state = -1;
@@ -503,7 +603,7 @@ class MainForm : Form {
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoScaleDimensions = new SizeF(96, 96);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(460, 540);
+        ClientSize = new Size(470, 580);
         MinimumSize = new Size(420, 480);
         MaximizeBox = false;
         Icon baseIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Application;
@@ -528,6 +628,7 @@ class MainForm : Form {
         tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) Open(); };
         tray.Visible = true;
 
+        if (cfg.Pseudo == "") Log.Write("Bienvenue ! Écris ton pseudo Rocket League, puis clique sur Enregistrer.");
         timer.Interval = 400;
         timer.Tick += (s, e) => Tick();
         timer.Start();
@@ -550,9 +651,13 @@ class MainForm : Form {
             c.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             t.Controls.Add(c, 1, r);
         };
-        foreach (Label l in new[] { lGame, lScreen }) { l.AutoSize = true; l.Font = new Font(Font, FontStyle.Bold); }
+        foreach (Label l in new[] { lGame, lScreen, lApi }) { l.AutoSize = true; l.Font = new Font(Font, FontStyle.Bold); }
         line("Rocket League", lGame); t.SetColumnSpan(lGame, 2); r++;
         line("Écran", lScreen); t.SetColumnSpan(lScreen, 2); r++;
+        line("Données du jeu", lApi);
+        bApi.Text = "Activer"; bApi.AutoSize = true; bApi.Click += (s, e) => EnableApi();
+        t.Controls.Add(bApi, 2, r); r++;
+        ShowApi(GameSetup.Find().Exists(GameSetup.IsOnAt));
         tPseudo.Text = cfg.Pseudo; tUrl.Text = cfg.Url.Substring(7);
         line("Pseudo en jeu", tPseudo); r++;
         line("Adresse de l'écran", tUrl);
@@ -601,6 +706,43 @@ class MainForm : Form {
             using (SolidBrush k = new SolidBrush(Color.White)) g.FillEllipse(k, 17, 17, 15, 15);
             using (SolidBrush k = new SolidBrush(c)) g.FillEllipse(k, 19, 19, 11, 11);
             return Icon.FromHandle(b.GetHicon());
+        }
+    }
+
+    void ShowApi(bool on) {
+        lApi.Text = on ? "activées" : "à activer";
+        lApi.ForeColor = on ? Color.FromArgb(20, 140, 60) : Color.Firebrick;
+        bApi.Visible = !on;
+    }
+    void EnableApi() {
+        if (GameSetup.Running()) {
+            MessageBox.Show(this, "Ferme Rocket League, puis clique à nouveau sur Activer.", "RL Bridge");
+            return;
+        }
+        List<string> dirs = GameSetup.Find();
+        if (dirs.Count == 0) {
+            using (FolderBrowserDialog d = new FolderBrowserDialog()) {
+                d.Description = "Rocket League est introuvable. Choisis son dossier d'installation, celui qui contient TAGame.";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                if (!GameSetup.IsGame(d.SelectedPath)) {
+                    MessageBox.Show(this, "Ce dossier ne contient pas TAGame\\Config. Choisis le dossier principal du jeu.", "RL Bridge");
+                    return;
+                }
+                dirs.Add(d.SelectedPath);
+            }
+        }
+        try {
+            foreach (string dir in dirs) {
+                int port = GameSetup.Apply(dir);
+                if (port != cfg.GamePort) { cfg.GamePort = port; cfg.Save(); }
+                Log.Write("Données du jeu activées dans " + dir);
+            }
+            ShowApi(true);
+            MessageBox.Show(this, "C'est activé. Tu peux lancer Rocket League.", "RL Bridge");
+        } catch (UnauthorizedAccessException) {
+            MessageBox.Show(this, "Windows protège le dossier du jeu. Quitte RL Bridge (clic droit sur l'icône), puis relance-le avec un clic droit > Exécuter en tant qu'administrateur, juste pour cette étape.", "RL Bridge");
+        } catch (Exception e) {
+            MessageBox.Show(this, "L'activation a échoué : " + e.Message, "RL Bridge");
         }
     }
 
@@ -666,6 +808,7 @@ class MainForm : Form {
         if (lGame.Text != g) { lGame.Text = g; lGame.ForeColor = game.Connected ? ok : grey; }
         if (lScreen.Text != e) { lScreen.Text = e; lScreen.ForeColor = screen.State == 1 ? ok : screen.State == 2 ? Color.Firebrick : grey; }
         bTest.Enabled = !testing;
+        if (game.Connected && bApi.Visible) ShowApi(true);     // le jeu répond : c'est forcément activé
         if (logV != Log.Version) {
             logV = Log.Version;
             tLog.Text = Log.Text();

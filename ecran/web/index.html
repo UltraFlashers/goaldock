@@ -54,6 +54,16 @@
   <div class="head"><h1>Réglages</h1></div>
   <form id="set"></form>
 </section>
+<section id="p-wifi" class="page wrap narrow" hidden>
+  <div class="head"><h1>Wi-Fi</h1><p>Choisis le réseau de ta maison. C'est le même que celui du PC de jeu.</p></div>
+  <form id="wf">
+    <div id="nets"></div>
+    <label class="f">Nom du réseau<input name="ssid" maxlength="32" autocomplete="off" autocapitalize="off" required></label>
+    <label class="f pw">Mot de passe<input name="pass" maxlength="63" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="acts"><button class="main">Connecter l'écran</button><button type="button" id="rescan">Chercher à nouveau</button></div>
+  </form>
+  <div id="wdone" hidden><h2>L'écran redémarre</h2><ol><li>Remets ton téléphone sur ton Wi-Fi habituel.</li><li>Attends que l'écran affiche tes rangs, environ 20 secondes.</li><li>Ouvre <b>http://rocket.local</b>, ou l'adresse affichée en bas de l'écran.</li></ol><p>Si l'écran affiche encore « Réglage Wi-Fi », le mot de passe était faux : recommence.</p></div>
+</section>
 </main>
 <div id="toast" role="status"></div>
 <script>/*JS*/</script>
