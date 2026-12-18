@@ -1,0 +1,15 @@
+# Identifiants Wi-Fi : ne jamais publier
+secret.h
+
+# Icônes de rang et image de démarrage : elles appartiennent à leurs auteurs
+PNG Rang/
+icons/
+boot.png
+
+# Fichiers générés
+*.exe
+*.log
+__pycache__/
+build/
+.DS_Store
+Thumbs.db
