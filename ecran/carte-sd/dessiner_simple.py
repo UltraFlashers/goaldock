@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Redessine les écussons GoalDock : python3 ecran/carte-sd/dessiner.py (demande Pillow).
+"""Redessine les écussons GoalDock simples : python3 ecran/carte-sd/dessiner_simple.py (demande Pillow).
 Une plaque inclinée, un anneau qui se remplit avec le rang, et 1 à 3 barres pour le niveau."""
 import pathlib
 from PIL import Image, ImageDraw
-D = pathlib.Path(__file__).resolve().parent / "icons"
+D = pathlib.Path(__file__).resolve().parent / "icons-simple"
 RANGS = [("Bronze", (205, 127, 50)), ("Silver", (190, 195, 210)), ("Gold", (255, 200, 40)), ("Platinum", (70, 220, 220)),
          ("Diamond", (60, 140, 255)), ("Champion", (170, 80, 255)), ("Grand_champion", (255, 50, 80)), ("Supersonic_legend", (255, 255, 255))]
 K, N = 4, 240                                   # suréchantillonnage, taille finale

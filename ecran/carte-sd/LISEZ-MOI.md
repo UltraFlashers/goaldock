@@ -24,9 +24,18 @@ Carte SD
 
 Pour vérifier, ouvre `http://rocket.local`, page **Réglages** : « Carte SD » doit indiquer **détectée**.
 
+## Choisir le style
+
+| Dossier | Style |
+|---|---|
+| `icons` | Métal, utilisé par défaut |
+| `icons-simple` | Plat et coloré |
+
+Pour le style simple, copie `icons-simple` sur la carte et renomme-le `icons`. L'écran ne lit que ce nom-là.
+
 ## Mettre tes propres images
 
-Remplace les fichiers en gardant **exactement les mêmes noms**, majuscules comprises :
+Remplace les fichiers de `icons` en gardant **exactement les mêmes noms**, majuscules comprises :
 
 - `Bronze`, `Silver`, `Gold`, `Platinum`, `Diamond`, `Champion` et `Grand_champion`, suivis de `1`, `2` ou `3`
 - `Supersonic_legend.png`, sans chiffre
