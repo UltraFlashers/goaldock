@@ -352,7 +352,32 @@ bool dessinInit() {
   return duel && mBut.p && mBoum.p && mBalle124.p && mBalle84.p && but.p && balle.p;
 }
 
-void montre() { px = ecranMontre(); lastDraw = millis(); }
+unsigned long lumJusque = 0;               // réglage de la luminosité affiché jusqu'à cet instant
+
+// Luminosité réglée au doigt : arc à droite qui se remplit, et sa valeur
+void drawLuminosite() {
+  arc(48, 132, 204, 36, {7, 15, 39}, 225);
+  arc(54, 126, 204, 12, BLANC, 60);
+  arc(126 - 72 * d.bright / 100.f, 126, 204, 12, JAUNE, 255, 8);
+  boite(250, 214, 112, 52, 14, {7, 15, 39}, 225);
+  texte(F34, String(d.bright) + " %", 306, 252, BLANC);
+}
+
+void montre() {
+  if (millis() < lumJusque) drawLuminosite();
+  px = ecranMontre();
+  lastDraw = millis();
+}
+
+bool pageVisible(int n) { return n < P_STATS ? mShow[n] : pShow[n - P_STATS]; }
+
+void points() {                            // un point par page, celui de la page affichée est plus gros
+  int n = 0, i = 0;
+  for (int k = 0; k < NPAGES; k++) n += pageVisible(k) || k == pageNo;
+  if (n < 2) return;
+  for (int k = 0; k < NPAGES; k++)
+    if (pageVisible(k) || k == pageNo) disque(240 - (n - 1) * 8 + 16 * i++, 440, k == pageNo ? 5 : 3.5f, BLANC, k == pageNo ? 255 : 100);
+}
 
 void defaultColors() { team[0] = TEAM_DEF[0]; team[1] = TEAM_DEF[1]; duelOk = false; }
 
@@ -453,7 +478,8 @@ void drawRank(unsigned long t) {
   String s = d.rank < 7 ? String("Division ") + d.div : String("");
   if (d.mmr > 0) s += String(s.length() ? ", " : "") + d.mmr + " MMR";
   texte(F34, s, 240, 394, mixe(c, BLANC, .45));
-  texte(F26, adresse(), 240, 446, GRIS, 0, 150);
+  texte(F26, adresse(), 240, 425, GRIS, 0, 150);
+  points();
   montre();
 }
 
@@ -472,6 +498,7 @@ void drawStats(int m, unsigned long t) {
     couronne(240, 240, 224, 232, BLANC, 34);
     texte(F46, "Aucun match", 240, 244, BLANC);
     texte(F26, "pour le moment", 240, 282, GRIS);
+    points();
     montre();
     return;
   }
@@ -493,6 +520,7 @@ void drawStats(int m, unsigned long t) {
     disque(x, 398, 18, w ? VERT : ROUGE);
     texte(F26, w ? "V" : "D", x, 407, w ? Rgb{6, 35, 26} : BLANC);
   }
+  points();
   montre();
 }
 
@@ -504,7 +532,7 @@ void drawLast5() {
   if (histN == 0) texte(F46, "Aucun match", 240, 256, BLANC);
   for (int i = 0; i < 5 && i < histN; i++) {
     const Match& m = hist[histN - 1 - i];
-    int y = 142 + i * 62; bool w = m.flags & 1;
+    int y = 138 + i * 61; bool w = m.flags & 1;
     disque(112, y - 1, 21, w ? VERT : ROUGE);
     texte(F26, w ? "V" : "D", 112, y + 8, w ? Rgb{6, 35, 26} : BLANC);
     texte(F46, String((int)m.us) + " - " + (int)m.them, 198, y + 15, BLANC);
@@ -513,6 +541,7 @@ void drawLast5() {
     texte(F26, r, 268, y - 4, BLANC, -1);
     texte(F26, dateText(m.ts, false), 268, y + 24, GRIS, -1);
   }
+  points();
   montre();
 }
 
@@ -647,7 +676,10 @@ void updateView() {
   bool dessine = neuf || (view == V_LIVE && liveDirty);
   if (view == V_RANK && now < rankUpUntil) { dessine = dessine || now - lastDraw > 45; finie = false; }
   else if (anim && !finie && now - lastDraw > 45) { dessine = true; finie = t > anim; }
+  static bool lum = false;                             // luminosité : redessine pendant le réglage, puis une fois pour l'effacer
+  if (now < lumJusque ? now - lastDraw > 45 : lum) dessine = true;
   if (!dessine) return;
+  lum = now < lumJusque;
   liveDirty = false;
   if (view == V_GOAL) drawGoal(neuf ? 0 : t);
   else if (view == V_END) drawEnd(t);
@@ -1020,11 +1052,11 @@ void handleNotFound() {
   } else server.send(404, "text/plain", "page inconnue");
 }
 
-// ---------- Doigt : glisser à gauche ou toucher = page suivante, glisser à droite = page précédente ----------
+// ---------- Doigt : gauche ou toucher = page suivante, droite = page précédente, haut et bas = luminosité ----------
 void pageSuivante(int sens) {
   for (int k = 1; k < NPAGES; k++) {
     int n = (pageNo + sens * k + NPAGES * NPAGES) % NPAGES;
-    if (!(n < P_STATS ? mShow[n] : pShow[n - P_STATS])) continue;
+    if (!pageVisible(n)) continue;
     pageNo = n;
     if (n < P_STATS) { storeMode(); loadMode(n); }
     montrePage();
@@ -1035,17 +1067,24 @@ void pageSuivante(int sens) {
 
 void doigt() {
   static unsigned long last = 0, vu = 0;
-  static bool pose = false;
-  static int x0, x1;
+  static bool pose = false, vertical = false;
+  static int x0, y0, x1, lum0;
   if (millis() - last < 12) return;
   last = millis();
   int x, y, e = tactileLit(x, y);
   if (e == 1) {
-    if (!pose) { pose = true; x0 = x; }
+    if (!pose) { pose = true; vertical = false; x0 = x; y0 = y; }
     x1 = x; vu = millis();
+    if (!vertical && abs(y - y0) > 30 && abs(y - y0) > abs(x - x0) * 3 / 2) { vertical = true; y0 = y; lum0 = d.bright; }
+    if (vertical) {                                  // 300 points de course = toute la plage
+      d.bright = constrain(lum0 + (y0 - y) / 3, 5, 100);
+      applyBrightness();
+      lumJusque = millis() + 900;
+    }
   } else if (pose && (e == 0 || millis() - vu > 150)) {
     pose = false;
-    if (view != V_RANK || setupMode) return;
+    if (vertical) { saveData(); pauseRot = millis() + 5000; return; }   // enregistré une seule fois, doigt levé
+    if (view != V_RANK) return;
     pauseRot = millis() + 20000;                     // laisse le temps de lire
     pageSuivante(x1 - x0 > 45 ? -1 : 1);
   }

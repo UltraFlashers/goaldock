@@ -56,7 +56,7 @@ static void couronne(float cx, float cy, float r0, float r1, Rgb c, int a = 255,
     int w = (int)sqrtf(w2) + 1, v = in > 0 && in * in > dy * dy ? (int)sqrtf(in * in - dy * dy) - 1 : -1;
     for (int x = max(0, (int)cx - w); x <= min(N480 - 1, (int)cx + w); x++) {
       if (v > 0 && x > cx - v && x < cx + v) { x = (int)(cx + v); continue; }   // saute le creux
-      float dx = x - cx, r = sqrtf(dx * dx + dy * dy), d = max(r0 - r, r - r1);
+      float dx = x - cx, r = sqrtf(dx * dx + dy * dy), d = r0 > 0 ? max(r0 - r, r - r1) : r - r1;
       if (d <= -.5f) point(x, y, c, a);
       else {
         float k = constrain(.5f - d, 0.f, 1.f);

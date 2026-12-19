@@ -43,6 +43,8 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 
 - **Toucher, ou glisser vers la gauche** : page suivante.
 - **Glisser vers la droite** : page précédente.
+- **Glisser vers le haut ou le bas** : plus ou moins de lumière. Ça marche aussi pendant un match, et le réglage est gardé.
+- Les **points** en bas montrent la page affichée parmi toutes les pages.
 - Pendant un match, l'écran passe tout seul au score.
 
 ## Changer de Wi-Fi
