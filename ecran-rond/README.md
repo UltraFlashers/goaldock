@@ -76,9 +76,12 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 
 4. Téléverse. Rien à écrire dans le code : le Wi-Fi se règle avec le téléphone, comme à l'étape 2.
 
-## Mettre ses propres écussons (facultatif)
+## Carte SD : tes propres images (facultatif)
 
-Les écussons GoalDock sont déjà dans le programme. Pour les remplacer, mets tes images dans un dossier `icons` à la racine d'une carte micro SD, avec les [mêmes noms de fichiers](../ecran/carte-sd/LISEZ-MOI.md) que le petit écran.
+Tout est déjà dans le programme : la carte ne sert qu'à mettre tes images. Formate-la en FAT32, copie tes fichiers à la racine et insère-la écran débranché.
+
+- **`boot.png`** : image de démarrage. Elle remplit tout le rond et le surplus est coupé. L'idéal est une image **carrée de 480 x 480**, avec le sujet au centre. Au plus 1024 x 1024.
+- **`icons/`** : tes écussons, avec les [mêmes noms de fichiers](../ecran/carte-sd/LISEZ-MOI.md) que le petit écran. S'il en manque un, l'écusson GoalDock est affiché.
 
 ## Les fichiers
 
@@ -87,4 +90,5 @@ Les écussons GoalDock sont déjà dans le programme. Pour les remplacer, mets t
 | `GoalDockRond/GoalDockRond.ino` | Le programme : pages, matchs, Wi-Fi, site |
 | `GoalDockRond/carte.h` | Le pilote de la carte : écran, tactile, carte SD |
 | `GoalDockRond/dessin.h` | Le moteur de dessin |
+| `GoalDockRond/build_opt.h` | Réglage de PNGdec pour lire les grandes images |
 | `images/` | Les dessins et les scripts qui créent `images.h` |

@@ -4,7 +4,7 @@
   ---------------------------------------------------------------
   - Mêmes fonctions que le petit écran (ecran/GoalDock) : match en direct, buts, rangs, statistiques, site
   - Site : http://rocket.local ; on change de page en glissant le doigt ou en touchant l'écran
-  - Écussons dans le programme ; carte SD facultative pour ses propres images, dans /icons (voir ecran/carte-sd)
+  - Écussons dans le programme ; carte SD facultative pour ses propres images, dans /icons et /boot.png (voir ecran/carte-sd)
   - Reçoit les matchs de l'application RL Bridge, comme le petit écran : voir docs/api.md
 
   Bibliothèque (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank)
@@ -296,6 +296,19 @@ String sdIconPath(int rank, int tier) {
 Img icone = {0, 0, nullptr};              // écusson du rang affiché, gardé en mémoire
 int iconeNo = -1;
 
+// Image de la carte SD, ou vide
+Img imageSd(const String& fn) {
+  Img i = {0, 0, nullptr};
+  File f = SD_MMC.open(fn, FILE_READ);
+  if (!f) return i;
+  uint32_t n = f.size();
+  uint8_t* b = n > 0 && n < 3000000 ? (uint8_t*)ps_malloc(n) : nullptr;
+  if (b && f.read(b, n) == n) i = imageDe(b, n);
+  free(b);
+  f.close();
+  return i;
+}
+
 void chargeIcone(int rank, int tier) {
   int no = rank == 7 ? 21 : rank * 3 + tier - 1;
   if (no == iconeNo) return;
@@ -303,14 +316,8 @@ void chargeIcone(int rank, int tier) {
   free(icone.p);
   icone = {0, 0, nullptr};
   String fn = sdIconPath(rank, tier);
-  File f;
-  if (fn != "") f = SD_MMC.open(fn, FILE_READ);
-  if (f) {                                             // image de la carte SD, lue d'un coup
-    uint32_t n = f.size();
-    uint8_t* b = n < 2000000 ? (uint8_t*)ps_malloc(n) : nullptr;
-    if (b && f.read(b, n) == n) icone = imageDe(b, n);
-    free(b);
-    f.close();
+  if (fn != "") {
+    icone = imageSd(fn);
     if (icone.p && icone.p[3] == 255) {                // fond uni : la couleur du coin devient transparente
       uint8_t k[3] = {icone.p[0], icone.p[1], icone.p[2]};
       for (int i = 0; i < icone.w * icone.h; i++) {
@@ -405,6 +412,19 @@ void drawBoot(const String& t, const String& t2 = "") {
 String adresse() {
   char n[MDNS_NAME_BUF_LEN] = "";
   return (mdns_hostname_get(n) == ESP_OK && n[0] ? String(n) : String(NOM)) + ".local";
+}
+
+// Image de démarrage de la carte SD (/boot.png) : remplit le rond, le surplus est coupé
+Img mBoot = {0, 0, nullptr};
+void drawBootSd(const String& t) {
+  fond({0, 0, 0}, {0, 0, 0});
+  image(mBoot, 240, 240, max(480.f / mBoot.w, 480.f / mBoot.h));
+  if (t != "") {                                       // adresses du site, par-dessus
+    int w = largeur(F26, t) + 40;
+    boite(240 - w / 2, 384, w, 44, 14, {7, 15, 39}, 215);
+    texte(F26, t, 240, 415, BLANC);
+  }
+  montre();
 }
 
 // Rang d'un mode
@@ -1044,7 +1064,11 @@ void setup() {
   drawBoot("Connexion au Wi-Fi…");
   applyBrightness();
   sdOk = sdInit();
+  if (sdOk && SD_MMC.exists("/boot.png")) mBoot = imageSd("/boot.png");   // image de démarrage facultative
+  unsigned long t0 = millis();
+  if (mBoot.p) drawBootSd("");
   startWifi();
+  if (mBoot.p && millis() - t0 < 3000) delay(3000 - (millis() - t0));
 
   for (const char* u : {"/", "/stats", "/rangs", "/reglages"}) server.on(u, handlePage);
   server.on("/wifi", HTTP_GET, handlePage);
@@ -1065,7 +1089,14 @@ void setup() {
   server.on("/event", handleEvent);            // effets de match (RL Bridge)
   server.begin();
 
-  if (!setupMode) { delay(1500); drawBoot(adresse(), WiFi.localIP().toString()); delay(4000); }   // adresses du site
+  if (!setupMode) {                            // adresses du site
+    delay(1500);
+    if (mBoot.p) drawBootSd(adresse() + "  " + WiFi.localIP().toString());
+    else drawBoot(adresse(), WiFi.localIP().toString());
+    delay(4000);
+  }
+  free(mBoot.p);
+  mBoot.p = nullptr;
   viewT0 = millis();
   viewRedraw = true;
 }
