@@ -146,6 +146,8 @@ bool liveOn = false, liveDirty = false, viewRedraw = false;
 unsigned long liveLast = 0, goalUntil = 0, endUntil = 0, popUntil = 0;
 int popType = 0, popN = 0, popSpeed = 0;  // 1 poteau, 2 arrêt, 3 démolition
 String popName;
+int popGoal = -1, popX = 0, popZ = 0;     // but touché (-1 : inconnu), position en % vue par le tireur
+bool popBar = false;                      // barre transversale plutôt que poteau
 int scB = 0, scO = 0, gameT = 300, myTeam = -1;   // myTeam : 0 bleu, 1 orange, -1 inconnu
 bool overtime = false;
 String goalName, goalAssist;
@@ -738,10 +740,14 @@ void drawPop() {
   gfx->drawRoundRect(1, 1, 170, 318, 20, c);
   gfx->drawRoundRect(2, 2, 168, 316, 19, c);
   if (popType == 1) {                                // un but vu de face, la balle sur la barre
-    gfx->fillRect(26, 70, 120, 8, c);
-    gfx->fillRect(26, 70, 8, 80, c);
-    gfx->fillRect(138, 70, 8, 80, c);
-    gfx->fillRoundRect(98, 44, 26, 26, 13, to565(255, 200, 40));
+    uint16_t k = popGoal < 0 ? W : teamColor(popGoal);   // couleur de l'équipe qui défend ce but
+    gfx->fillRect(26, 70, 120, 8, k);
+    gfx->fillRect(26, 70, 8, 84, k);
+    gfx->fillRect(138, 70, 8, 84, k);
+    int bx = 111, by = 57;                           // position inconnue : posée sur la barre
+    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 141); }
+    gfx->fillRoundRect(bx - 15, by - 15, 30, 30, 15, BG);
+    gfx->fillRoundRect(bx - 12, by - 12, 24, 24, 12, W);
   } else if (popType == 2) {                         // un mur qui arrête la balle
     for (int y = 0; y < 4; y++)
       for (int x = 0; x < 2; x++) gfx->fillRect(92 + x * 28 - (y % 2) * 10, 50 + y * 25, 25, 21, c);
@@ -756,7 +762,7 @@ void drawPop() {
                           86 + cos(a - 0.6f) * w, 104 + sin(a - 0.6f) * w, k ? to565(255, 200, 40) : c);
       }
   }
-  centerText(popType == 1 ? "POTEAU !" : popType == 2 ? "ARRET !" : "BOUM !", 176, 3, c);
+  centerText(popType == 1 ? (popBar ? "BARRE !" : "POTEAU !") : popType == 2 ? "ARRET !" : "BOUM !", 176, 3, c);
   if (popType == 1) {
     if (popName.length()) centerFont(popName, 226, &FreeSansBold9pt7b, W);
     if (popSpeed > 0) centerText(String(popSpeed) + " km/h", 244, 3, W);
@@ -958,6 +964,10 @@ void handleEvent() {
     popN = constrain(server.arg("n").toInt(), 1, 99);
     popSpeed = constrain(server.arg("speed").toInt(), 0, 250);
     popName = server.arg("name").substring(0, 16);
+    popGoal = server.hasArg("g") ? constrain(server.arg("g").toInt(), 0, 1) : -1;
+    popX = constrain(server.arg("x").toInt(), -120, 120);
+    popZ = constrain(server.arg("z").toInt(), 0, 120);
+    popBar = server.arg("bar") == "1";
     popUntil = millis() + 2200;
     if (view == V_POP || view == V_LIVE) viewRedraw = true;
     if (millis() >= fxUntil || fxType >= 5) {        // ne coupe pas l'effet d'un but

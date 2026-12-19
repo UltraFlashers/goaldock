@@ -20,7 +20,7 @@ Toutes les adresses partent de `http://rocket.local`. L'API n'a pas de mot de pa
 ```
 /event?type=live&b=2&o=1&t=187&ot=0&me=0&c=1873FF-C26418
 /event?type=goal&mine=1&team=0&name=Alex&speed=96
-/event?type=post&name=Alex&speed=92
+/event?type=post&name=Alex&speed=92&g=1&x=-60&z=108&bar=1
 /event?type=save&n=2
 /event?type=demo&n=1
 /event?type=win

@@ -354,8 +354,19 @@ class Match {
         lastPost = Stopwatch.StartNew();
         string name = Str(Sub(Sub(d, "BallLastTouch"), "Player"), "Name");
         int v = BallKmh(Num(Val(d, "BallSpeed")));
-        Log.Write("POTEAU de " + (name == "" ? "?" : name) + " " + v + " km/h");
-        screen.Event(new Params("post").Add("name", Ascii(name)).Add("speed", v), false);
+        Params p = new Params("post").Add("name", Ascii(name)).Add("speed", v);
+        // Position vue par le tireur, en % : x de -100 (poteau gauche) à 100 (droit), z de 0 (sol) à 100 (barre).
+        // But orange au fond en Y positif, but bleu en Y négatif ; un but fait 1786 de large et 643 de haut.
+        Obj l = Sub(d, "BallLocation");
+        double y = Num(Val(l, "Y"));
+        bool bar = false;
+        if (Math.Abs(y) > 4000) {                              // sinon position absente ou terrain spécial
+            double x = Num(Val(l, "X")) * (y > 0 ? -1 : 1), z = Num(Val(l, "Z"));
+            bar = Math.Abs(643 - z) <= Math.Abs(893 - Math.Abs(x));
+            p.Add("g", y > 0 ? 1 : 0).Add("x", (int)Math.Round(x / 8.93)).Add("z", (int)Math.Round(z / 6.43)).Add("bar", bar ? 1 : 0);
+        }
+        Log.Write((bar ? "BARRE de " : "POTEAU de ") + (name == "" ? "?" : name) + " " + v + " km/h");
+        screen.Event(p, false);
     }
     void MyStats(Obj p) {                                      // mes arrêts et démolitions, d'après mes totaux
         int s = Int(p, "Saves", 0), d = Int(p, "Demos", 0);
@@ -885,7 +896,8 @@ class MainForm : Form {
             live(5, 1, 0, 120, 0);
             if (!match.Playing) screen.Event(new Params("save").Add("n", 1), false);
             live(3, 1, 0, 80, 0);
-            if (!match.Playing) screen.Event(new Params("post").Add("name", "Adversaire").Add("speed", 92), false);
+            if (!match.Playing) screen.Event(new Params("post").Add("name", "Adversaire").Add("speed", 92)
+                .Add("g", 0).Add("x", -60).Add("z", 108).Add("bar", 1), false);
             live(3, 1, 0, 60, 0);
             if (!match.Playing) screen.Event(new Params("demo").Add("n", 1), false);
             live(4, 1, 0, 33, 0);

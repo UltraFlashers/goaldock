@@ -4,7 +4,7 @@ Un petit écran de bureau pour Rocket League : score en direct, annonce des buts
 
 ![Le site pendant un match](docs/images/site-match.png)
 
-- **En match** : score, chrono, buteur et vitesse du tir, avec une animation sur les poteaux, tes arrêts et tes démolitions
+- **En match** : score, chrono, buteur et vitesse du tir, avec une animation sur les poteaux (avec l'endroit touché), tes arrêts et tes démolitions
 - **Entre les matchs** : tes rangs, tes statistiques, ta frappe record et tes 5 derniers matchs
 - **Sur ton téléphone** : tout le détail et les réglages, sur `http://rocket.local`
 - **Sans mod** : les données viennent de la [Stats API officielle](https://www.rocketleague.com/en/developer/stats-api) du jeu
