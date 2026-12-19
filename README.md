@@ -78,14 +78,14 @@ Copie **le contenu** du dossier [`ecran/carte-sd`](ecran/carte-sd/) (le dossier 
 
 ![Les pages de l'écran rond](docs/images/ecran-rond.png)
 
-GoalDock existe aussi en rond et tactile, sur le **Waveshare ESP32-S3-Touch-LCD-2.8C**. Cette version est **en test** : dis-nous si quelque chose cloche.
+GoalDock existe aussi en rond et tactile, sur le **Waveshare ESP32-S3-Touch-LCD-2.8C**. Cette version est **en test** : dis-nous si quelque chose cloche. La page d'installation la propose à partir de la version **1.1.0**.
 
 **[Suis le guide de l'écran rond](ecran-rond/README.md)** : installation, premier démarrage et réglage du Wi-Fi en images.
 
 Ce qui change par rapport au petit :
 
 - **Wi-Fi** : deux QR codes à scanner, rien à taper pour rejoindre l'écran.
-- **Tactile** : touche l'écran ou glisse le doigt pour changer de page.
+- **Tactile** : glisse à gauche ou à droite pour changer de page, vers le haut ou le bas pour la luminosité.
 - **Écussons** : ils sont déjà dedans, la carte SD ne sert qu'à mettre les tiens, ou une image de démarrage.
 - **LED et socle 3D** : pas encore prévus pour ce modèle.
 

@@ -8,7 +8,7 @@ La version ronde et tactile de GoalDock, pour le **Waveshare ESP32-S3-Touch-LCD-
 
 1. Sur un ordinateur, ouvre **[la page d'installation](https://ultraflashers.github.io/goaldock/)** avec Chrome ou Edge.
 2. Branche l'écran avec un câble USB-C **de données**.
-3. Clique sur **Installer sur l'écran**. La page reconnaît le modèle rond toute seule.
+3. Clique sur **Installer sur l'écran**. La page reconnaît le modèle rond toute seule, à partir de la version **1.1.0**.
 
 Tu préfères l'IDE Arduino ? Voir [plus bas](#avec-lide-arduino).
 
@@ -40,6 +40,8 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 **Tu as aussi le petit écran ?** Les deux s'appellent `rocket.local`. S'ils sont allumés en même temps, le deuxième prend tout seul le nom `rocket-2.local` : l'adresse exacte est écrite en bas de la page de rang. L'application les trouve et les met à jour tous les deux, sans réglage.
 
 ## Utiliser l'écran
+
+![Luminosité réglée au doigt et points de page](../docs/images/rond-tactile.png)
 
 - **Toucher, ou glisser vers la gauche** : page suivante.
 - **Glisser vers la droite** : page précédente.

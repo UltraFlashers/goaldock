@@ -47,7 +47,7 @@
 #include "images_but.h"                  // but et balle en relief (écran poteau)
 #include "images_boum.h"                 // explosion (écran démolition)
 
-#define VERSION "1.0.0"
+#define VERSION "1.1.0"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
