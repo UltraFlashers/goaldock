@@ -44,7 +44,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "board.h"                       // brochage de la carte
 #include "web_assets.h"                  // site web compressé
-#include "images_but.h"                  // but et ballon en relief (écran poteau)
+#include "images_but.h"                  // but et balle en relief (écran poteau)
 
 #define VERSION "1.0.0"
 
@@ -739,7 +739,7 @@ uint16_t lit565(uint16_t v, const uint8_t* c, int t) {
   return to565(min(r, 255), min(g, 255), min(b, 255));
 }
 
-// But et ballon en relief, calculés ligne par ligne : image, lumière de l'équipe, éclat de l'impact, puis ballon
+// But et balle en relief, calculés ligne par ligne : image, lumière de l'équipe, éclat de l'impact, puis balle
 void drawScene(int bx, int by, const uint8_t* c) {
   static uint16_t ln[BUT_W];
   const uint8_t flash[3] = {255, 236, 190};
@@ -773,10 +773,10 @@ void drawPop() {
   gfx->drawRoundRect(2, 2, 168, 316, 19, c);
   if (popType == 1) {                                // un but vu de face, la balle sur la barre
     int bx = 111, by = 54;                           // position inconnue : posée sur la barre
-    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 137); }
+    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 135); }
     const uint8_t white[3] = {225, 232, 245};
     drawScene(bx, by, popGoal < 0 ? white : teamRGB[popGoal]);
-  } else if (popType == 2) {                         // le ballon arrêté devant mon but
+  } else if (popType == 2) {                         // la balle arrêtée devant mon but
     drawScene(86, 122, teamRGB[myTeam == 1 ? 1 : 0]);
   } else {                                           // un éclat
     for (int k = 0; k < 2; k++)                      // grande étoile, puis une petite au centre

@@ -1,4 +1,4 @@
-# Dessine le but et le ballon de l'écran « POTEAU ! » et crée GoalDock/images_but.h
+# Dessine le but et la balle de l'écran « POTEAU ! » et crée GoalDock/images_but.h
 #   pip install numpy pillow      puis      python dessiner_but.py
 # Dessins originaux, calculés ici. La couche « teinte » prend la couleur de l'équipe sur l'écran.
 import os, numpy as np
@@ -84,29 +84,34 @@ base += (calque(cadre(2, -1), .5) * tube)[..., None] * 150
 m = np.clip(np.minimum(np.minimum(xx, W - 1 - xx) / 10, np.minimum(yy, H - 1 - yy) / 10), 0, 1)
 m = np.maximum(m, tube); base = BG + (base - BG) * m[..., None]; teinte *= m
 
-# ---- ballon : sphère éclairée, panneaux d'un ballon de foot, reflet et lumière de l'équipe au bord ----
-N, R, Q = 38, 17.5, 8
+# ---- balle : sphère de métal, douze plaques biseautées, joints et voyants à la couleur de l'équipe ----
+N, R, Q = 42, 19.3, 8
 v, u = np.mgrid[0:N * Q, 0:N * Q]; u = ((u + .5) / Q - N / 2) / R; v = ((v + .5) / Q - N / 2) / R
 r2 = u * u + v * v; ok = r2 < 1; z = np.sqrt(np.clip(1 - r2, 0, 1)); n = np.stack([u, v, z], -1)
 g = (1 + 5 ** .5) / 2
 ico = np.array([q for a in (-1, 1) for b in (-g, g) for q in ((0, a, b), (a, b, 0), (b, 0, a))]); ico /= np.linalg.norm(ico[0])
-tri = [ico[i] + ico[j] + ico[k] for i in range(12) for j in range(i) for k in range(j) if min(ico[i] @ ico[j], ico[j] @ ico[k], ico[i] @ ico[k]) > .4]
-hexa = np.array([t / np.linalg.norm(t) for t in tri])
 def rot(a, b):
     ca, sa, cb, sb = np.cos(a), np.sin(a), np.cos(b), np.sin(b)
     return np.array([[ca, 0, sa], [0, 1, 0], [-sa, 0, ca]]) @ np.array([[1, 0, 0], [0, cb, -sb], [0, sb, cb]])
-M = rot(.35, .95)
-hP, hH = .9393 / .9149, 1.0               # distances des faces : un pentagone est un peu plus loin du centre
-d = np.concatenate([(n @ (ico @ M.T).T) / hP, (n @ (hexa @ M.T).T) / hH], -1)
-o = np.argsort(-d, -1); d1 = np.take_along_axis(d, o[..., :1], -1)[..., 0]; d2 = np.take_along_axis(d, o[..., 1:2], -1)[..., 0]
-penta = o[..., 0] < 12; joint = np.clip(1 - (d1 - d2) / .035, 0, 1)
+F = ico @ rot(.42, .30).T
+d = n @ F.T; o = np.argsort(-d, -1)
+d1 = np.take_along_axis(d, o[..., :1], -1)[..., 0]; d2 = np.take_along_axis(d, o[..., 1:2], -1)[..., 0]
+e = d1 - d2                                # écart au joint le plus proche
+fc = F[o[..., 0]]; ang = np.arccos(np.clip(d1, -1, 1))
+def pas(x, a, b): return np.clip((x - a) / (b - a), 0, 1)
+joint = 1 - pas(e, .045, .085)             # rainure lumineuse
+biseau = (1 - pas(e, .10, .24)) * (1 - joint)
+bague = pas(ang, .17, .20) * (1 - pas(ang, .25, .28)); voyant = 1 - pas(ang, .09, .13)
+nb = n + biseau[..., None] * (n - fc) * .9; nb /= np.linalg.norm(nb, axis=-1, keepdims=True)
 lum = np.array([-.45, -.65, .62]); lum /= np.linalg.norm(lum)
-dif = np.clip(n @ lum, 0, 1); ref = 2 * (n @ lum)[..., None] * n - lum; spec = np.clip(ref[..., 2], 0, 1)
-occ = .26 + .85 * dif
-alb = np.where(penta[..., None], np.array([44, 50, 66.]), np.array([232, 236, 244.]))
-alb = alb * (1 - joint * .72)[..., None]
-col = alb * occ[..., None] + (spec ** 28 * 150 + spec ** 5 * 22)[..., None]
-bord = (1 - z) ** 2.2 * np.clip(.35 + v * .9 + u * .3, 0, 1) * .95
+dif = np.clip(nb @ lum, 0, 1); ref = 2 * (nb @ lum)[..., None] * nb - lum; spec = np.clip(ref[..., 2], 0, 1)
+ton = .82 + .18 * np.sin(np.arange(12) * 2.4)[o[..., 0]]   # plaques légèrement différentes
+alb = np.array([196, 204, 220.]) * ton[..., None]
+alb = alb * (1 - .62 * bague)[..., None] * (1 - joint * .9)[..., None] * (1 - voyant * .7)[..., None]
+col = alb * (.17 + .88 * dif)[..., None] + ((spec ** 30 * 170 + spec ** 5 * 26) * (1 - joint))[..., None]
+feu = np.maximum(joint * np.clip(.45 + z * .7, 0, 1), voyant * .95)
+col += (np.clip(feu - .55, 0, 1) * 110)[..., None]          # coeur presque blanc
+bord = np.clip((1 - z) ** 2.2 * np.clip(.35 + v * .9 + u * .3, 0, 1) * .95 + feu * .95, 0, 1)
 def red(a): return a.reshape(N, Q, N, Q, *a.shape[2:]).mean((1, 3))
 al = red(ok.astype(float)); bc = red(np.clip(col, 0, 255) * ok[..., None]) / np.maximum(al, .001)[..., None]; bt = red(bord * ok) / np.maximum(al, .001)
 
