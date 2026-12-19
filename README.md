@@ -85,12 +85,11 @@ GoalDock existe aussi en rond et tactile, sur le **Waveshare ESP32-S3-Touch-LCD-
 Ce qui change par rapport au petit :
 
 - **Wi-Fi** : deux QR codes à scanner, rien à taper pour rejoindre l'écran.
-- **Adresse** : `http://rond.local` au lieu de `http://rocket.local`.
 - **Tactile** : touche l'écran ou glisse le doigt pour changer de page.
 - **Écussons** : ils sont déjà dedans, la carte SD ne sert qu'à mettre les tiens.
 - **LED et socle 3D** : pas encore prévus pour ce modèle.
 
-Tu as les deux écrans ? L'application du PC les trouve et les met à jour ensemble. Chacun garde ses rangs : règle-les sur les deux.
+Tu as les deux écrans ? L'application du PC les trouve et les met à jour ensemble. Le deuxième allumé prend le nom `rocket-2.local`. Chacun garde ses rangs : règle-les sur les deux.
 
 ## Ça ne marche pas ?
 

@@ -29,13 +29,15 @@ L'écran affiche d'abord « Connexion au Wi-Fi… ». Comme il ne connaît pas e
 
 ## 3. Régler ton pseudo et tes rangs
 
-1. Sur ton téléphone, ouvre `http://rond.local`.
+1. Sur ton téléphone, ouvre `http://rocket.local`.
 2. Page **Réglages** : écris ton **pseudo exactement comme en jeu**, puis **Enregistrer**.
 3. Page **Rangs** : règle tes rangs, car le jeu ne les communique pas.
 
 ## 4. Relier le PC
 
-Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#étape-3--installer-lapplication-sur-le-pc). L'application trouve l'écran rond toute seule, même si elle indique `rocket.local` comme adresse. Avec les deux écrans, elle met à jour les deux.
+Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#étape-3--installer-lapplication-sur-le-pc). L'application trouve l'écran toute seule.
+
+**Tu as aussi le petit écran ?** Les deux s'appellent `rocket.local`. S'ils sont allumés en même temps, le deuxième prend tout seul le nom `rocket-2.local` : l'adresse exacte est écrite en bas de la page de rang. L'application les trouve et les met à jour tous les deux, sans réglage.
 
 ## Utiliser l'écran
 
@@ -45,7 +47,7 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 
 ## Changer de Wi-Fi
 
-- **L'écran est encore connecté** : `http://rond.local`, page **Réglages**, puis **Changer de réseau**.
+- **L'écran est encore connecté** : `http://rocket.local`, page **Réglages**, puis **Changer de réseau**.
 - **Le réseau n'existe plus** : après quelques secondes, l'écran affiche « Wi-Fi introuvable » et le premier QR code. Reprends l'étape 2.
 
 ## Ça ne marche pas ?
@@ -54,7 +56,7 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 |---|---|
 | « Wi-Fi introuvable » juste après le réglage | Mot de passe mal écrit, ou réseau en 5 GHz uniquement. Reprends l'étape 2 |
 | « Wi-Fi introuvable » après une coupure de courant | Ta box démarre moins vite que l'écran. Il réessaie tout seul au bout de 5 minutes, ou débranche-le et rebranche-le |
-| `rond.local` ne s'ouvre pas | Débranche et rebranche l'écran : son adresse chiffrée s'affiche au démarrage, par exemple `192.168.1.42`. Ouvre-la dans le navigateur |
+| `rocket.local` ne s'ouvre pas | Débranche et rebranche l'écran : son adresse chiffrée s'affiche au démarrage, par exemple `192.168.1.42`. Ouvre-la dans le navigateur |
 | RL Bridge affiche « Écran : injoignable » | Écris cette adresse chiffrée dans « Adresse de l'écran », puis **Enregistrer** |
 | L'écran reste noir | Avec l'IDE Arduino, vérifie que PSRAM est sur **OPI PSRAM** |
 

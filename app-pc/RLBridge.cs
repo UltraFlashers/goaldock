@@ -80,8 +80,6 @@ class Config {
                 "info_vue=" + (TipShown ? "1" : "0"), "port_jeu=" + GamePort }, Encoding.UTF8);
         } catch (Exception e) { Log.Write("Réglages non enregistrés : " + e.Message); }
     }
-    // Le petit écran s'appelle rocket.local et le rond, rond.local : l'application cherche aussi l'autre
-    public static string Other(string url) { return url.IndexOf("//rond.", StringComparison.OrdinalIgnoreCase) >= 0 ? "http://rocket.local" : "http://rond.local"; }
     // Accepte "rocket.local", "192.168.1.42" ou une adresse complète
     public static string CleanUrl(string s) {
         s = s.Trim().TrimEnd('/');
@@ -164,7 +162,8 @@ class Display {
     string Base() {
         string b, url;
         string main = cfg.Url;
-        lock (L) { b = baseUrl; url = first == null ? main : Config.Other(main); }
+        if (first != null) return SecondBase();
+        lock (L) { b = baseUrl; url = main; }
         if (b != null) return b;
         Uri u = new Uri(url);                                  // rocket.local résolu une seule fois
         foreach (IPAddress a in Dns.GetHostAddresses(u.Host))
@@ -175,6 +174,23 @@ class Display {
                 return b;
             }
         throw new WebException("adresse introuvable");
+    }
+    // Les deux écrans s'appellent rocket.local ; sur un même réseau, le deuxième allumé devient rocket-2.local.
+    // Le second écran est donc celui des deux qui n'a pas l'adresse du premier.
+    string SecondBase() {
+        if (first.State == 0) throw new WebException("premier écran d'abord");
+        string taken = first.State == 1 ? first.Ip : "";
+        lock (L) if (baseUrl != null && Ip != taken) return baseUrl;
+        foreach (string host in new[] { "rocket.local", "rocket-2.local" }) {
+            IPAddress[] all;
+            try { all = Dns.GetHostAddresses(host); } catch (Exception) { continue; }
+            foreach (IPAddress a in all)
+                if (a.AddressFamily == AddressFamily.InterNetwork && a.ToString() != taken) {
+                    Ip = a.ToString();
+                    lock (L) return baseUrl = "http://" + a;
+                }
+        }
+        throw new WebException("pas de second écran");
     }
     bool Get(string path) { string b; return Get(path, out b); }
     bool Get(string path, out string body) {                   // true = l'écran a répondu

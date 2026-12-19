@@ -3,7 +3,7 @@
   Waveshare ESP32-S3-Touch-LCD-2.8C (ST7701 480x480, GT911, 16 Mo de flash, 8 Mo de PSRAM)
   ---------------------------------------------------------------
   - Mêmes fonctions que le petit écran (ecran/GoalDock) : match en direct, buts, rangs, statistiques, site
-  - Site : http://rond.local ; on change de page en glissant le doigt ou en touchant l'écran
+  - Site : http://rocket.local ; on change de page en glissant le doigt ou en touchant l'écran
   - Écussons dans le programme ; carte SD facultative pour ses propres images, dans /icons (voir ecran/carte-sd)
   - Reçoit les matchs de l'application RL Bridge, comme le petit écran : voir docs/api.md
 
@@ -15,6 +15,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <mdns.h>
 #include <DNSServer.h>
 #include <Preferences.h>
 #include "carte.h"                       // écran, tactile, carte SD
@@ -39,7 +40,7 @@
 #define AP_PASS "goaldock"               // mot de passe du réseau de réglage (8 caractères minimum)
 #endif
 const char* AP_SSID = "GoalDock";
-const char* NOM = "rond";                // adresse : http://rond.local
+const char* NOM = "rocket";              // adresse : http://rocket.local
 // ========================
 
 WebServer server(80);
@@ -400,6 +401,12 @@ void drawBoot(const String& t, const String& t2 = "") {
   montre();
 }
 
+// Adresse du site. Si un autre GoalDock s'appelle déjà rocket.local, l'ESP32 se renomme seul en rocket-2
+String adresse() {
+  char n[MDNS_NAME_BUF_LEN] = "";
+  return (mdns_hostname_get(n) == ESP_OK && n[0] ? String(n) : String(NOM)) + ".local";
+}
+
 // Rang d'un mode
 void drawRank(unsigned long t) {
   Rgb c = {RANK_RGB[d.rank][0], RANK_RGB[d.rank][1], RANK_RGB[d.rank][2]};
@@ -426,7 +433,7 @@ void drawRank(unsigned long t) {
   String s = d.rank < 7 ? String("Division ") + d.div : String("");
   if (d.mmr > 0) s += String(s.length() ? ", " : "") + d.mmr + " MMR";
   texte(F34, s, 240, 394, mixe(c, BLANC, .45));
-  texte(F26, String(NOM) + ".local", 240, 446, GRIS, 0, 150);
+  texte(F26, adresse(), 240, 446, GRIS, 0, 150);
   montre();
 }
 
@@ -1058,7 +1065,7 @@ void setup() {
   server.on("/event", handleEvent);            // effets de match (RL Bridge)
   server.begin();
 
-  if (!setupMode) { drawBoot(String(NOM) + ".local", WiFi.localIP().toString()); delay(4000); }   // adresses du site
+  if (!setupMode) { delay(1500); drawBoot(adresse(), WiFi.localIP().toString()); delay(4000); }   // adresses du site
   viewT0 = millis();
   viewRedraw = true;
 }
