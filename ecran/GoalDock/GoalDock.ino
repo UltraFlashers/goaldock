@@ -45,6 +45,7 @@
 #include "board.h"                       // brochage de la carte
 #include "web_assets.h"                  // site web compressé
 #include "images_but.h"                  // but et balle en relief (écran poteau)
+#include "images_boum.h"                 // explosion (écran démolition)
 
 #define VERSION "1.0.0"
 
@@ -778,15 +779,12 @@ void drawPop() {
     drawScene(bx, by, popGoal < 0 ? white : teamRGB[popGoal]);
   } else if (popType == 2) {                         // la balle arrêtée devant mon but
     drawScene(86, 122, teamRGB[myTeam == 1 ? 1 : 0]);
-  } else {                                           // un éclat
-    for (int k = 0; k < 2; k++)                      // grande étoile, puis une petite au centre
-      for (int i = 0; i < 8; i++) {
-        float a = i * 0.785f + k * 0.39f, r = k ? 30 : (i % 2 ? 46 : 62), w = k ? 12 : 24;
-        gfx->fillTriangle(86 + cos(a) * r, 104 + sin(a) * r, 86 + cos(a + 0.6f) * w, 104 + sin(a + 0.6f) * w,
-                          86 + cos(a - 0.6f) * w, 104 + sin(a - 0.6f) * w, k ? to565(255, 200, 40) : c);
-        gfx->fillTriangle(86, 104, 86 + cos(a + 0.6f) * w, 104 + sin(a + 0.6f) * w,
-                          86 + cos(a - 0.6f) * w, 104 + sin(a - 0.6f) * w, k ? to565(255, 200, 40) : c);
-      }
+  } else {                                           // explosion
+    static uint16_t ln[BOUM_W];
+    for (int y = 0; y < BOUM_H; y++) {
+      for (int x = 0; x < BOUM_W; x++) ln[x] = pgm_read_word(&boumImg[y * BOUM_W + x]);
+      gfx->draw16bitRGBBitmap(BOUM_X, BOUM_Y + y, ln, BOUM_W, 1);
+    }
   }
   centerText(popType == 1 ? (popBar ? "BARRE !" : "POTEAU !") : popType == 2 ? "ARRET !" : "BOUM !", 176, 3, c);
   if (popType == 1) {
