@@ -741,13 +741,39 @@ void drawPop() {
   gfx->drawRoundRect(2, 2, 168, 316, 19, c);
   if (popType == 1) {                                // un but vu de face, la balle sur la barre
     uint16_t k = popGoal < 0 ? W : teamColor(popGoal);   // couleur de l'équipe qui défend ce but
-    gfx->fillRect(26, 70, 120, 8, k);
-    gfx->fillRect(26, 70, 8, 84, k);
-    gfx->fillRect(138, 70, 8, 84, k);
-    int bx = 111, by = 57;                           // position inconnue : posée sur la barre
-    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 141); }
-    gfx->fillRoundRect(bx - 15, by - 15, 30, 30, 15, BG);
-    gfx->fillRoundRect(bx - 12, by - 12, 24, 24, 12, W);
+    uint16_t in = popGoal < 0 ? to565(30, 38, 66) : teamColor(popGoal, 6), net = to565(120, 132, 165);
+    gfx->fillRoundRect(26, 70, 120, 110, 14, k);     // cadre aux coins arrondis
+    gfx->fillRoundRect(33, 77, 106, 100, 8, in);     // intérieur sombre
+    gfx->fillRect(20, 154, 132, 30, BG);             // sol
+    const int L = 52, R = 120, T = 92, B = 142;      // fond du but, plus petit : effet de profondeur
+    for (int i = 0; i <= 8; i++) {                   // fond et toit
+      int xb = L + (R - L) * i / 8, xf = 36 + 100 * i / 8;
+      gfx->drawLine(xb, T, xb, B, net);
+      gfx->drawLine(xb, T, xf, 78, net);
+    }
+    for (int i = 0; i <= 5; i++) {                   // fond et côtés
+      int yb = T + (B - T) * i / 5, yf = 80 + 73 * i / 5;
+      gfx->drawLine(L, yb, R, yb, net);
+      gfx->drawLine(L, yb, 33, yf, net);
+      gfx->drawLine(R, yb, 138, yf, net);
+    }
+    gfx->drawLine(43, 85, 129, 85, net);             // milieu du toit et des côtés
+    gfx->drawLine(43, 85, 43, 147, net);
+    gfx->drawLine(129, 85, 129, 147, net);
+    gfx->fillRect(14, 154, 144, 2, to565(70, 84, 120));
+    int bx = 111, by = 54;                           // position inconnue : posée sur la barre
+    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 138); }
+    const uint16_t DK = to565(40, 48, 72);           // ballon : ombre, pentagone et coutures
+    gfx->fillRoundRect(bx - 17, by - 17, 34, 34, 17, BG);
+    gfx->fillRoundRect(bx - 15, by - 15, 30, 30, 15, to565(150, 160, 185));
+    gfx->fillRoundRect(bx - 15, by - 15, 27, 27, 13, W);
+    for (int i = 0; i < 5; i++) {
+      float a = i * 1.2566f - 1.5708f, n = a + 1.2566f;
+      gfx->fillTriangle(bx, by, bx + cos(a) * 6, by + sin(a) * 6, bx + cos(n) * 6, by + sin(n) * 6, DK);
+      gfx->drawLine(bx + cos(a) * 6, by + sin(a) * 6, bx + cos(a) * 11, by + sin(a) * 11, DK);
+      gfx->fillTriangle(bx + cos(a) * 10, by + sin(a) * 10, bx + cos(a + 0.3f) * 14, by + sin(a + 0.3f) * 14,
+                        bx + cos(a - 0.3f) * 14, by + sin(a - 0.3f) * 14, DK);
+    }
   } else if (popType == 2) {                         // un mur qui arrête la balle
     for (int y = 0; y < 4; y++)
       for (int x = 0; x < 2; x++) gfx->fillRect(92 + x * 28 - (y % 2) * 10, 50 + y * 25, 25, 21, c);
