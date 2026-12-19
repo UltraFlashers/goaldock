@@ -31,7 +31,7 @@ Aucune soudure sans l'anneau LED, et rien à programmer.
 2. Branche l'écran en USB.
 3. Clique sur **Installer sur l'écran** et suis les indications.
 
-### Étape 2 : le connecter au Wi-Fi
+### Étape 2 : régler le Wi-Fi et ton pseudo
 
 <img src="docs/images/reglage-wifi.png" width="150" align="right" alt="Écran de réglage Wi-Fi">
 
@@ -40,14 +40,17 @@ Aucune soudure sans l'anneau LED, et rien à programmer.
 3. Choisis ton Wi-Fi, écris son mot de passe, puis **Connecter l'écran**.
 4. Remets ton téléphone sur ton Wi-Fi habituel.
 
-L'écran redémarre et affiche ton rang. Son adresse est écrite tout en bas.
+L'écran redémarre et affiche un rang. Son adresse est écrite tout en bas.
+
+5. Toujours sur ton téléphone, ouvre `http://rocket.local`, page **Réglages**.
+6. Écris ton **pseudo exactement comme en jeu**, puis **Enregistrer**. C'est le seul endroit où le régler : l'application du PC le reprendra toute seule.
 
 ### Étape 3 : installer l'application sur le PC
 
 1. Télécharge **RLBridge.exe** dans la [dernière version](https://github.com/UltraFlashers/goaldock/releases/latest).
 2. Mets-le dans un dossier qui ne bougera plus, par exemple `Documents\GoalDock`, puis ouvre-le.
 3. Si Windows affiche un avertissement, clique sur **Informations complémentaires**, puis **Exécuter quand même**. L'application n'est pas signée, mais son [code est ici](app-pc/RLBridge.cs).
-4. Écris ton **pseudo en jeu**, puis **Enregistrer**. Il est envoyé à l'écran. Si tu l'as déjà réglé sur `rocket.local`, l'application le reprend toute seule.
+4. Attends que « Écran » affiche **connecté**. Ton pseudo se remplit tout seul, en 30 secondes au plus.
 5. Rocket League fermé, clique sur **Activer** à côté de « Données du jeu ».
 6. Coche **Démarrer avec Windows**.
 
@@ -57,7 +60,7 @@ L'écran redémarre et affiche ton rang. Son adresse est écrite tout en bas.
 
 Clique sur **Tester l'écran** : un faux match doit s'afficher pendant environ 20 secondes. Ensuite, lance Rocket League et joue.
 
-Sur ton téléphone, ouvre `http://rocket.local` pour régler tes rangs, que le jeu ne communique pas.
+Le jeu ne communique pas tes rangs : règle-les sur `http://rocket.local`, page **Rangs**.
 
 Bon à savoir : quitter un match compétitif avant la fin compte comme une défaite dans tes statistiques.
 
@@ -80,7 +83,8 @@ Copie **le contenu** du dossier [`ecran/carte-sd`](ecran/carte-sd/) (le dossier 
 | L'application reste « en attente du jeu » | Clique sur **Activer**, puis relance Rocket League |
 | « Activer » est refusé par Windows | Relance l'application en administrateur, juste pour cette étape |
 | Les écussons de la carte SD ne s'affichent pas | Vérifie que `icons` est à la racine de la carte, que les noms sont identiques, puis rebranche l'écran |
-| Le score s'affiche, mais pas mes victoires | Vérifie que ton pseudo est écrit exactement comme en jeu |
+| Mon pseudo ne se remplit pas dans l'application | Vérifie que « Écran » affiche connecté et que le pseudo est réglé sur `rocket.local` (« Joueur » est ignoré, c'est le nom par défaut). Tu peux aussi l'écrire dans l'application : il sera envoyé à l'écran |
+| Le score s'affiche, mais pas mes victoires | Vérifie sur `rocket.local` que ton pseudo est écrit exactement comme en jeu |
 
 Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/issues) avec le texte du journal (bouton **Journal** dans RL Bridge).
 
