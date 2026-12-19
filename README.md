@@ -13,7 +13,7 @@ Un petit écran de bureau pour Rocket League : score en direct, annonce des buts
 
 | Matériel | Obligatoire ? |
 |---|---|
-| Un écran **Waveshare ESP32-C6-LCD-1.47** | Oui |
+| Un écran **Waveshare ESP32-C6-LCD-1.47**, ou le [modèle rond](#lécran-rond) | Oui |
 | Un câble USB-C **de données** (pas seulement de charge) | Oui |
 | Un PC Windows 10 ou 11 avec Rocket League | Oui |
 | Un Wi-Fi **2,4 GHz**, le même réseau que le PC | Oui |
@@ -72,6 +72,22 @@ Copie **le contenu** du dossier [`ecran/carte-sd`](ecran/carte-sd/) (le dossier 
 
 **Tu préfères les icônes du jeu ?** C'est possible avec tes propres images, en gardant les mêmes noms de fichiers. Elles ne sont pas fournies, car elles appartiennent à Psyonix. [Voici comment faire](ecran/carte-sd/LISEZ-MOI.md#je-préfère-les-icônes-du-jeu-cest-possible-).
 
+## L'écran rond
+
+![Les pages de l'écran rond](docs/images/ecran-rond.png)
+
+GoalDock existe aussi en rond et tactile, sur le **Waveshare ESP32-S3-Touch-LCD-2.8C**. Cette version est **en test** : dis-nous si quelque chose cloche.
+
+L'installation est la même, avec ces différences :
+
+- **Wi-Fi** : scanne les deux QR codes affichés avec ton téléphone.
+- **Adresse** : `http://rond.local` au lieu de `http://rocket.local`.
+- **Tactile** : touche l'écran ou glisse le doigt pour changer de page.
+- **Écussons** : ils sont déjà dedans, la carte SD ne sert qu'à mettre les tiens.
+- **LED et socle 3D** : pas encore prévus pour ce modèle.
+
+Tu as les deux écrans ? L'application du PC les trouve et les met à jour ensemble. Chacun garde ses rangs : règle-les sur les deux.
+
 ## Ça ne marche pas ?
 
 | Problème | Solution |
@@ -92,7 +108,8 @@ Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/i
 
 | Dossier | Contenu |
 |---|---|
-| [`ecran/`](ecran/) | Le programme de l'ESP32 et le site web |
+| [`ecran/`](ecran/) | Le programme du petit écran et le site web |
+| [`ecran-rond/`](ecran-rond/) | Le programme de l'écran rond et ses images |
 | [`app-pc/`](app-pc/) | RL Bridge, l'application Windows |
 | [`socle-3d/`](socle-3d/) | Le socle à imprimer |
 | [`docs/api.md`](docs/api.md) | L'API de l'écran, pour la domotique |
@@ -103,10 +120,8 @@ Rocket League  ->  RL Bridge (PC)  ->  Wi-Fi  ->  ESP32 + écran  ->  site web
 
 **LED (facultatif)** : données sur la broche **GPIO 1**, plus 5V et GND. Limite la luminosité si l'écran est alimenté par un port USB.
 
-**À venir** : prise en charge d'un autre écran.
-
 ## Licence et mentions
 
-Code sous licence [MIT](LICENSE). Police Saira sous licence [OFL](ecran/web/fonts/OFL-Saira.txt).
+Code sous licence [MIT](LICENSE). Police Saira sous licence [OFL](ecran/web/fonts/OFL-Saira.txt). Pilote de l'écran rond adapté de [MeteoPlaneRadar](https://github.com/petus/MeteoPlaneRadar) (chiptron.cz), licence [MIT](ecran-rond/GoalDockRond/LICENCE-pilote.txt).
 
 Projet de fan, sans lien avec Psyonix ni Epic Games. Rocket League est une marque de Psyonix LLC. Aucune image du jeu n'est fournie dans ce dépôt.

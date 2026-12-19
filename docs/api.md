@@ -1,6 +1,6 @@
 # API de l'écran
 
-Toutes les adresses partent de `http://rocket.local`. L'API n'a pas de mot de passe : garde l'écran sur ton réseau local.
+Toutes les adresses partent de `http://rocket.local` (`http://rond.local` pour l'écran rond). L'API n'a pas de mot de passe : garde l'écran sur ton réseau local.
 
 | Adresse | Effet |
 |---|---|
