@@ -44,6 +44,7 @@
 #include <Adafruit_NeoPixel.h>
 #include "board.h"                       // brochage de la carte
 #include "web_assets.h"                  // site web compressé
+#include "images_but.h"                  // but et ballon en relief (écran poteau)
 
 #define VERSION "1.0.0"
 
@@ -732,6 +733,37 @@ void drawGoal() {
   }
 }
 
+// Couleur 565 éclairée par une lumière de couleur c, d'intensité t
+uint16_t lit565(uint16_t v, const uint8_t* c, int t) {
+  int r = ((v >> 11) << 3) + c[0] * t / 255, g = (((v >> 5) & 63) << 2) + c[1] * t / 255, b = ((v & 31) << 3) + c[2] * t / 255;
+  return to565(min(r, 255), min(g, 255), min(b, 255));
+}
+
+// But et ballon en relief, calculés ligne par ligne : image, lumière de l'équipe, éclat de l'impact, puis ballon
+void drawScene(int bx, int by, const uint8_t* c) {
+  static uint16_t ln[BUT_W];
+  const uint8_t flash[3] = {255, 236, 190};
+  for (int y = 0; y < BUT_H; y++) {
+    int dy = y + BUT_Y - by, v = dy + BALLE_N / 2;
+    for (int x = 0; x < BUT_W; x++) {
+      int i = y * BUT_W + x, dx = x + BUT_X - bx, d2 = dx * dx + dy * dy, u = dx + BALLE_N / 2;
+      uint16_t p = lit565(pgm_read_word(&butBase[i]), c, pgm_read_byte(&butTeinte[i]));
+      if (d2 < 1156) p = lit565(p, flash, (1156 - d2) * (1156 - d2) / 9500 * min(10, BUT_H - 1 - y) / 10);
+      if (u >= 0 && u < BALLE_N && v >= 0 && v < BALLE_N) {
+        int j = v * BALLE_N + u, a = pgm_read_byte(&balleAlpha[j]);
+        if (a) {
+          uint16_t q = lit565(pgm_read_word(&balleBase[j]), c, pgm_read_byte(&balleTeinte[j]));
+          p = to565((((q >> 11) << 3) * a + ((p >> 11) << 3) * (255 - a)) / 255,
+                    (((q >> 5) & 63) * 4 * a + ((p >> 5) & 63) * 4 * (255 - a)) / 255,
+                    ((q & 31) * 8 * a + (p & 31) * 8 * (255 - a)) / 255);
+        }
+      }
+      ln[x] = p;
+    }
+    gfx->draw16bitRGBBitmap(BUT_X, BUT_Y + y, ln, BUT_W, 1);
+  }
+}
+
 // Poteau, arrêt ou démolition : un dessin simple, un mot, un chiffre
 void drawPop() {
   const uint16_t BG = to565(10, 18, 45), W = 0xFFFF;
@@ -740,44 +772,12 @@ void drawPop() {
   gfx->drawRoundRect(1, 1, 170, 318, 20, c);
   gfx->drawRoundRect(2, 2, 168, 316, 19, c);
   if (popType == 1) {                                // un but vu de face, la balle sur la barre
-    uint16_t k = popGoal < 0 ? W : teamColor(popGoal);   // couleur de l'équipe qui défend ce but
-    uint16_t in = popGoal < 0 ? to565(30, 38, 66) : teamColor(popGoal, 6), net = to565(120, 132, 165);
-    gfx->fillRoundRect(26, 70, 120, 110, 14, k);     // cadre aux coins arrondis
-    gfx->fillRoundRect(33, 77, 106, 100, 8, in);     // intérieur sombre
-    gfx->fillRect(20, 154, 132, 30, BG);             // sol
-    const int L = 52, R = 120, T = 92, B = 142;      // fond du but, plus petit : effet de profondeur
-    for (int i = 0; i <= 8; i++) {                   // fond et toit
-      int xb = L + (R - L) * i / 8, xf = 36 + 100 * i / 8;
-      gfx->drawLine(xb, T, xb, B, net);
-      gfx->drawLine(xb, T, xf, 78, net);
-    }
-    for (int i = 0; i <= 5; i++) {                   // fond et côtés
-      int yb = T + (B - T) * i / 5, yf = 80 + 73 * i / 5;
-      gfx->drawLine(L, yb, R, yb, net);
-      gfx->drawLine(L, yb, 33, yf, net);
-      gfx->drawLine(R, yb, 138, yf, net);
-    }
-    gfx->drawLine(43, 85, 129, 85, net);             // milieu du toit et des côtés
-    gfx->drawLine(43, 85, 43, 147, net);
-    gfx->drawLine(129, 85, 129, 147, net);
-    gfx->fillRect(14, 154, 144, 2, to565(70, 84, 120));
     int bx = 111, by = 54;                           // position inconnue : posée sur la barre
-    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 138); }
-    const uint16_t DK = to565(40, 48, 72);           // ballon : ombre, pentagone et coutures
-    gfx->fillRoundRect(bx - 17, by - 17, 34, 34, 17, BG);
-    gfx->fillRoundRect(bx - 15, by - 15, 30, 30, 15, to565(150, 160, 185));
-    gfx->fillRoundRect(bx - 15, by - 15, 27, 27, 13, W);
-    for (int i = 0; i < 5; i++) {
-      float a = i * 1.2566f - 1.5708f, n = a + 1.2566f;
-      gfx->fillTriangle(bx, by, bx + cos(a) * 6, by + sin(a) * 6, bx + cos(n) * 6, by + sin(n) * 6, DK);
-      gfx->drawLine(bx + cos(a) * 6, by + sin(a) * 6, bx + cos(a) * 11, by + sin(a) * 11, DK);
-      gfx->fillTriangle(bx + cos(a) * 10, by + sin(a) * 10, bx + cos(a + 0.3f) * 14, by + sin(a + 0.3f) * 14,
-                        bx + cos(a - 0.3f) * 14, by + sin(a - 0.3f) * 14, DK);
-    }
-  } else if (popType == 2) {                         // un mur qui arrête la balle
-    for (int y = 0; y < 4; y++)
-      for (int x = 0; x < 2; x++) gfx->fillRect(92 + x * 28 - (y % 2) * 10, 50 + y * 25, 25, 21, c);
-    gfx->fillRoundRect(44, 85, 30, 30, 15, W);
+    if (popGoal >= 0) { bx = 86 + 56 * popX / 100; by = min(154 - 80 * popZ / 100, 137); }
+    const uint8_t white[3] = {225, 232, 245};
+    drawScene(bx, by, popGoal < 0 ? white : teamRGB[popGoal]);
+  } else if (popType == 2) {                         // le ballon arrêté devant mon but
+    drawScene(86, 122, teamRGB[myTeam == 1 ? 1 : 0]);
   } else {                                           // un éclat
     for (int k = 0; k < 2; k++)                      // grande étoile, puis une petite au centre
       for (int i = 0; i < 8; i++) {
