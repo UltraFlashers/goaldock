@@ -33,12 +33,31 @@ Pour vérifier, ouvre `http://rocket.local`, page **Réglages** : « Carte SD »
 
 Pour le style simple, copie `icons-simple` sur la carte et renomme-le `icons`. L'écran ne lit que ce nom-là.
 
-## Mettre tes propres images
+## Je préfère les icônes du jeu, c'est possible ?
 
-Remplace les fichiers de `icons` en gardant **exactement les mêmes noms**, majuscules comprises :
+Oui, l'écran affiche n'importe quelle image PNG. Mais **elles ne sont pas fournies ici** : les icônes de rang de Rocket League appartiennent à Psyonix, et ce projet n'a pas le droit de les distribuer. Merci de ne pas en demander ni en partager dans les issues.
 
-- `Bronze`, `Silver`, `Gold`, `Platinum`, `Diamond`, `Champion` et `Grand_champion`, suivis de `1`, `2` ou `3`
-- `Supersonic_legend.png`, sans chiffre
-- `boot.png`, idéalement en 172 × 320 pixels
+Si tu as tes propres images, pour un usage personnel et dans le respect des règles de leur propriétaire :
 
-Utilise des PNG de 300 pixels de large au maximum. Si tu publies ta version du projet, n'y mets pas les images officielles du jeu : elles appartiennent à Psyonix.
+1. Enregistre-les en **PNG**, de préférence avec un fond transparent, en **300 pixels de large au maximum**.
+2. Donne-leur **exactement** ces noms, majuscules comprises :
+
+   | Rang | Fichiers |
+   |---|---|
+   | Bronze I, II, III | `Bronze1.png`, `Bronze2.png`, `Bronze3.png` |
+   | Argent | `Silver1.png` à `Silver3.png` |
+   | Or | `Gold1.png` à `Gold3.png` |
+   | Platine | `Platinum1.png` à `Platinum3.png` |
+   | Diamant | `Diamond1.png` à `Diamond3.png` |
+   | Champion | `Champion1.png` à `Champion3.png` |
+   | Grand champion | `Grand_champion1.png` à `Grand_champion3.png` |
+   | Supersonic Legend | `Supersonic_legend.png`, sans chiffre |
+
+3. Copie-les dans le dossier `icons` **de ta carte SD**, à la place des écussons GoalDock.
+4. Débranche l'écran, remets la carte, rebranche. Si le site montre encore les anciennes images, recharge la page avec Ctrl+Maj+R ou Cmd+Maj+R.
+
+Pas besoin de toutes les avoir : si un fichier manque, l'écran dessine un écusson simple à la place.
+
+L'image de démarrage se change de la même façon : remplace `boot.png`, idéalement en 172 × 320 pixels.
+
+**Si tu publies ta propre version du projet, ne mets pas d'images du jeu dans ton dépôt.**

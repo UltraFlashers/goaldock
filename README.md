@@ -67,6 +67,8 @@ Copie **le contenu** du dossier [`ecran/carte-sd`](ecran/carte-sd/) (le dossier 
 
 ![Écussons GoalDock](docs/images/ecussons.png)
 
+**Tu préfères les icônes du jeu ?** C'est possible avec tes propres images, en gardant les mêmes noms de fichiers. Elles ne sont pas fournies, car elles appartiennent à Psyonix. [Voici comment faire](ecran/carte-sd/LISEZ-MOI.md#je-préfère-les-icônes-du-jeu-cest-possible-).
+
 ## Ça ne marche pas ?
 
 | Problème | Solution |
