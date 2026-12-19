@@ -15,6 +15,7 @@ permissions:
 env:
   CORE: 3.3.12        # pas de 4.x : Arduino_GFX ne compile pas avec sur l'ESP32-C6
   FQBN: esp32:esp32:esp32c6:CDCOnBoot=cdc,FlashSize=4M,PartitionScheme=huge_app
+  FQBN_ROND: esp32:esp32:esp32s3:CDCOnBoot=cdc,FlashSize=16M,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB
 
 jobs:
   ecran:
@@ -31,8 +32,10 @@ jobs:
           arduino-cli core update-index
           arduino-cli core install esp32:esp32@$CORE
           arduino-cli lib install "GFX Library for Arduino@1.6.8" "Adafruit GFX Library" "Adafruit NeoPixel" "PNGdec"
-      - name: Compiler
+      - name: Compiler le petit écran
         run: arduino-cli compile --fqbn "$FQBN" --output-dir build ecran/GoalDock
+      - name: Compiler l'écran rond
+        run: arduino-cli compile --fqbn "$FQBN_ROND" --output-dir build-rond ecran-rond/GoalDockRond
       - name: Préparer la page d'installation
         run: |
           mkdir site
@@ -40,6 +43,9 @@ jobs:
           cp build/GoalDock.ino.bootloader.bin site/bootloader.bin
           cp build/GoalDock.ino.partitions.bin site/partitions.bin
           cp build/GoalDock.ino.bin site/goaldock.bin
+          cp build-rond/GoalDockRond.ino.bootloader.bin site/rond-bootloader.bin
+          cp build-rond/GoalDockRond.ino.partitions.bin site/rond-partitions.bin
+          cp build-rond/GoalDockRond.ino.bin site/goaldock-rond.bin
           cp "$(find ~/.arduino15 -name boot_app0.bin | head -1)" site/boot_app0.bin
           V="${GITHUB_REF_NAME#v}"; case "$GITHUB_REF" in refs/tags/*) ;; *) V="test";; esac
           sed -i "s/VERSION/$V/" site/manifest.json

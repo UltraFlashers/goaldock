@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Assemble index.html + style.css + app.js + polices en un seul fichier compressé
-dans ecran/GoalDock/web_assets.h. À relancer après chaque modification du site :
+dans web_assets.h, pour les deux écrans. À relancer après chaque modification du site :
     python3 ecran/web/build.py
 """
 import base64, gzip, pathlib
 W = pathlib.Path(__file__).resolve().parent
-OUT = W.parent / "GoalDock" / "web_assets.h"
+OUT = [W.parent / "GoalDock" / "web_assets.h", W.parent.parent / "ecran-rond" / "GoalDockRond" / "web_assets.h"]   # les deux écrans
 
 def font(name, weight, f):
     b = base64.b64encode((W / "fonts" / f).read_bytes()).decode()
@@ -20,6 +20,6 @@ def page():
 if __name__ == "__main__":
     gz = gzip.compress(page().encode("utf-8"), 9, mtime=0)
     rows = "\n".join("  " + ",".join(str(b) for b in gz[i:i + 32]) + "," for i in range(0, len(gz), 32))
-    OUT.write_text("// Généré par ecran/web/build.py : ne pas modifier à la main\n#pragma once\n#include <Arduino.h>\n"
+    for o in OUT: o.write_text("// Généré par ecran/web/build.py : ne pas modifier à la main\n#pragma once\n#include <Arduino.h>\n"
                    f"const size_t WEB_GZ_LEN = {len(gz)};\nconst uint8_t WEB_GZ[] PROGMEM = {{\n{rows}\n}};\n", encoding="utf-8")
-    print(f"{OUT.name} : {len(gz) / 1024:.1f} Ko compressés")
+    print(f"web_assets.h : {len(gz) / 1024:.1f} Ko compressés")

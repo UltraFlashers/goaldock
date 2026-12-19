@@ -11,6 +11,15 @@
         { "path": "boot_app0.bin", "offset": 57344 },
         { "path": "goaldock.bin", "offset": 65536 }
       ]
+    },
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        { "path": "rond-bootloader.bin", "offset": 0 },
+        { "path": "rond-partitions.bin", "offset": 32768 },
+        { "path": "boot_app0.bin", "offset": 57344 },
+        { "path": "goaldock-rond.bin", "offset": 65536 }
+      ]
     }
   ]
 }

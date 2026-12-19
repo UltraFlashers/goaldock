@@ -80,6 +80,8 @@ class Config {
                 "info_vue=" + (TipShown ? "1" : "0"), "port_jeu=" + GamePort }, Encoding.UTF8);
         } catch (Exception e) { Log.Write("Réglages non enregistrés : " + e.Message); }
     }
+    // Le petit écran s'appelle rocket.local et le rond, rond.local : l'application cherche aussi l'autre
+    public static string Other(string url) { return url.IndexOf("//rond.", StringComparison.OrdinalIgnoreCase) >= 0 ? "http://rocket.local" : "http://rond.local"; }
     // Accepte "rocket.local", "192.168.1.42" ou une adresse complète
     public static string CleanUrl(string s) {
         s = s.Trim().TrimEnd('/');
@@ -95,6 +97,8 @@ class Config {
 
 // Paramètres d'une requête /event, dans l'ordre
 class Params : List<KeyValuePair<string, string>> {
+    Params() { }
+    public Params Copy() { Params p = new Params(); p.AddRange(this); return p; }
     public Params(string type) { Add("type", type); }
     public Params Add(string k, object v) {
         Add(new KeyValuePair<string, string>(k, Convert.ToString(v, CultureInfo.InvariantCulture)));
@@ -121,9 +125,12 @@ class Display {
     public volatile int State;                                 // 0 inconnu, 1 joignable, 2 injoignable
     public volatile string Ip = "";
     volatile string sendName;                                  // pseudo à envoyer à l'écran
+    readonly Display first;                                    // non nul : je suis le second écran
+    bool seen;                                                 // déjà joint au moins une fois
 
-    public Display(Config c) {
-        cfg = c;
+    public Display(Config c) : this(c, null) { }
+    public Display(Config c, Display main) {
+        cfg = c; first = main;
         Thread t = new Thread(Loop);
         t.IsBackground = true;
         t.Start();
@@ -144,6 +151,8 @@ class Display {
         object v;
         if (o == null || !o.TryGetValue("pseudo", out v)) return;
         string s = (Convert.ToString(v) ?? "").Trim();
+        if (first != null && s == "Joueur" && cfg.Pseudo != "") { SendPseudo(cfg.Pseudo); return; }   // second écran tout neuf
+        if (first != null && first.State == 1) return;                       // le premier écran décide
         if (s == "" || s == "Joueur" || sendName != null) return;            // "Joueur" : écran pas encore réglé
         if (string.Equals(s, cfg.Pseudo, StringComparison.OrdinalIgnoreCase)) return;
         if (Encoding.UTF8.GetByteCount(s) >= 15 && cfg.Pseudo.StartsWith(s, StringComparison.OrdinalIgnoreCase)) return;   // coupé à 16 par l'écran
@@ -154,14 +163,15 @@ class Display {
 
     string Base() {
         string b, url;
-        lock (L) { b = baseUrl; url = cfg.Url; }
+        string main = cfg.Url;
+        lock (L) { b = baseUrl; url = first == null ? main : Config.Other(main); }
         if (b != null) return b;
         Uri u = new Uri(url);                                  // rocket.local résolu une seule fois
         foreach (IPAddress a in Dns.GetHostAddresses(u.Host))
             if (a.AddressFamily == AddressFamily.InterNetwork) {
                 b = "http://" + a + ":" + u.Port;
                 Ip = a.ToString();
-                lock (L) if (cfg.Url == url) baseUrl = b;
+                lock (L) if (cfg.Url == main) baseUrl = b;
                 return b;
             }
         throw new WebException("adresse introuvable");
@@ -175,7 +185,7 @@ class Display {
             using (WebResponse w = r.GetResponse())
             using (StreamReader s = new StreamReader(w.GetResponseStream(), Encoding.UTF8)) body = s.ReadToEnd();
             if (State != 1) Log.Write("Écran connecté (" + Ip + ")");
-            down = false; State = 1;
+            down = false; State = 1; seen = true;
             return true;
         } catch (Exception e) {
             WebException we = e as WebException;
@@ -187,7 +197,7 @@ class Display {
                 return true;
             }
             lock (L) baseUrl = null;                           // l'IP a peut-être changé
-            if (!down) Log.Write("Écran injoignable : " + e.Message);
+            if (!down && (first == null || seen)) Log.Write((first == null ? "Écran injoignable : " : "Second écran injoignable : ") + e.Message);
             down = true; State = 2;
             return false;
         }
@@ -196,9 +206,11 @@ class Display {
         string t = p[0].Value;
         return t == "goal" ? "but" : t == "post" ? "poteau" : t == "save" ? "arrêt" : t == "demo" ? "démolition" : t == "end" ? "retour au rang" : (t == "win" ? "victoire" : "défaite") + (p.Has("ts") ? ", match enregistré" : "");
     }
+    readonly Stopwatch probe = new Stopwatch();                // temps depuis le dernier essai
+    int Wait() { return retry.Count > 0 || State != 1 ? 15000 : 30000; }
     void Loop() {
         while (true) {
-            bool idle = !wake.WaitOne(retry.Count > 0 || State != 1 ? 15000 : 30000);
+            bool idle = !wake.WaitOne(Wait());
             while (true) {
                 Params p;
                 lock (L) {
@@ -206,12 +218,17 @@ class Display {
                     else { p = live; live = null; }
                 }
                 if (p == null) break;
+                if (first != null && State != 1) {             // pas de second écran, ou éteint : on ne l'attend pas
+                    if (seen && p.Has("ts")) retry.Add(p.Add("late", 1));
+                    continue;
+                }
                 idle = false;
                 bool ok = Get("/event?" + p);
                 if (p[0].Value != "live" && ok) Log.Write("→ écran : " + Nice(p));
                 if (!ok && p.Has("ts")) retry.Add(p.Add("late", 1));
             }
-            while (retry.Count > 0 && Get("/event?" + retry[0])) {
+            while (retry.Count > 50) retry.RemoveAt(0);
+            while (retry.Count > 0 && (first == null || State == 1) && Get("/event?" + retry[0])) {
                 Log.Write("→ écran (en retard) : " + Nice(retry[0]));
                 retry.RemoveAt(0);
                 idle = false;
@@ -221,14 +238,31 @@ class Display {
                 if (sendName == name) sendName = null;
                 Log.Write("Pseudo envoyé à l'écran");
             }
-            if ((idle || State == 0) && Get("/api", out json) && json != null) ReadPseudo(json);   // présence + pseudo
+            // Pendant un match, le score réveille cette boucle sans arrêt : un second écran absent est quand même recherché
+            if (first != null && State != 1) idle = !probe.IsRunning || probe.ElapsedMilliseconds > 15000;
+            if (idle || State == 0) {                          // présence + pseudo
+                probe.Restart();
+                if (Get("/api", out json) && json != null) ReadPseudo(json);
+            }
         }
     }
 }
 
 // Suit un match à partir des messages du jeu
+// Les deux écrans GoalDock (le petit et le rond), vus comme un seul. Celui qui est absent est ignoré.
+class Screens {
+    readonly Display a, b;
+    public Screens(Config c) { a = new Display(c); b = new Display(c, a); }
+    public void Event(Params p, bool dropLive) { b.Event(p.Copy(), dropLive); a.Event(p, dropLive); }
+    public void Score(Params p) { b.Score(p); a.Score(p); }
+    public void AddressChanged() { a.AddressChanged(); b.AddressChanged(); }
+    public void SendPseudo(string s) { a.SendPseudo(s); b.SendPseudo(s); }
+    public int State { get { return a.State == 1 || b.State == 1 ? 1 : a.State; } }
+    public string Ip { get { return a.State == 1 && b.State == 1 ? a.Ip + " et " + b.Ip : b.State == 1 ? b.Ip : a.Ip; } }
+}
+
 class Match {
-    readonly Display screen;
+    readonly Screens screen;
     readonly Config cfg;
     readonly object L = new object();
     int team, size, playlist, left, winner, serial;
@@ -254,7 +288,7 @@ class Match {
         {1, new[]{0,0}}, {2, new[]{1,0}}, {3, new[]{2,0}}, {10, new[]{0,1}}, {11, new[]{1,1}}, {13, new[]{2,1}},
         {27, new[]{3,1}}, {28, new[]{4,1}}, {29, new[]{5,1}}, {30, new[]{6,1}} };
 
-    public Match(Display s, Config c) { screen = s; cfg = c; Reset(); }
+    public Match(Screens s, Config c) { screen = s; cfg = c; Reset(); }
     public bool Playing { get { lock (L) return started && !over; } }
     public string Summary { get { lock (L) return started && !over ? score[0] + " - " + score[1] : null; } }
 
@@ -668,7 +702,7 @@ static class Autostart {
 
 class MainForm : Form {
     readonly Config cfg;
-    readonly Display screen;
+    readonly Screens screen;
     readonly Match match;
     readonly GameLink game;
     readonly NotifyIcon tray = new NotifyIcon();
@@ -685,7 +719,7 @@ class MainForm : Form {
 
     public MainForm(Config c, bool hidden) {
         cfg = c;
-        screen = new Display(cfg);
+        screen = new Screens(cfg);
         match = new Match(screen, cfg);
         game = new GameLink(cfg, match);
 
