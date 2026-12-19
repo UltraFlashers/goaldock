@@ -194,7 +194,7 @@ class Display {
     }
     static string Nice(Params p) {
         string t = p[0].Value;
-        return t == "goal" ? "but" : t == "end" ? "retour au rang" : (t == "win" ? "victoire" : "défaite") + (p.Has("ts") ? ", match enregistré" : "");
+        return t == "goal" ? "but" : t == "post" ? "poteau" : t == "save" ? "arrêt" : t == "demo" ? "démolition" : t == "end" ? "retour au rang" : (t == "win" ? "victoire" : "défaite") + (p.Has("ts") ? ", match enregistré" : "");
     }
     void Loop() {
         while (true) {
@@ -241,6 +241,11 @@ class Match {
     string last;
     Params lastP;
     Stopwatch lastT;
+    int saves, demos;                                          // derniers totaux vus, -1 = pas encore
+    double topHit, topGoal;                                    // mes records du match
+    Stopwatch lastPost;
+    string colors;                                             // couleurs des équipes, "RRGGBB-RRGGBB"
+    static bool unreal;                                        // vitesses de balle en unités Unreal/s
 
     class Goal { public string Name, Assist; public object Raw; }
 
@@ -258,6 +263,7 @@ class Match {
         started = over = overtime = replay = doubt = played = false;
         goalClock = null; score = new int[2]; me = new Obj(); pending = null;
         teams = new Dictionary<string, int>(); last = null; lastP = null; lastT = Stopwatch.StartNew();
+        saves = demos = -1; topHit = topGoal = 0; lastPost = null; colors = null;
     }
 
     // ---- lecture tolérante du JSON ----
@@ -280,6 +286,14 @@ class Match {
         double v = Num(raw);
         return (int)Math.Round(v > 250 ? v * 0.036 : v);
     }
+    // Vitesse de la balle. Au-delà de 250, la valeur ne peut pas être en km/h : elle est en unités Unreal/s,
+    // et toutes les suivantes aussi, même petites.
+    static void Seen(double v) { if (v > 250) unreal = true; }
+    static int BallKmh(double v) { Seen(v); return (int)Math.Round(unreal ? v * 0.036 : v); }
+    static string Hex(Obj team) {
+        string c = Str(team, "ColorPrimary").TrimStart('#');
+        return Regex.IsMatch(c, "^[0-9A-Fa-f]{6}$") ? c.ToUpperInvariant() : null;
+    }
     static string Ascii(string s) {                            // l'écran n'affiche que l'ASCII
         StringBuilder b = new StringBuilder();
         foreach (char c in (s ?? "").Normalize(NormalizationForm.FormKD)) if (c >= 32 && c < 127) b.Append(c);
@@ -296,6 +310,8 @@ class Match {
             switch (ev) {
                 case "UpdateState": Update(d); break;
                 case "GoalScored": GoalScored(d); break;
+                case "BallHit": Hit(d); break;
+                case "CrossbarHit": Post(d); break;
                 case "GoalReplayStart": replay = true; break;
                 case "GoalReplayEnd": replay = false; break;
                 case "CountdownBegin":
@@ -324,13 +340,37 @@ class Match {
         }
         if (t >= 0) SendGoal(t, g); else pending = g;          // équipe inconnue : on attend le score
     }
+    bool InPlay { get { return started && !over && !replay && goalClock == null; } }
+
+    void Hit(Obj d) {                                          // ma frappe la plus rapide du match
+        double v = Num(Val(Sub(d, "Ball"), "PostHitSpeed"));
+        Seen(v);
+        if (!InPlay) return;
+        List<Obj> p = Arr(d, "Players");
+        if (p.Count == 1 && IsMe(Str(p[0], "Name"))) topHit = Math.Max(topHit, v);   // à deux sur la balle : pas compté
+    }
+    void Post(Obj d) {                                         // poteau ou barre
+        if (!InPlay || (lastPost != null && lastPost.ElapsedMilliseconds < 2500)) return;
+        lastPost = Stopwatch.StartNew();
+        string name = Str(Sub(Sub(d, "BallLastTouch"), "Player"), "Name");
+        int v = BallKmh(Num(Val(d, "BallSpeed")));
+        Log.Write("POTEAU de " + (name == "" ? "?" : name) + " " + v + " km/h");
+        screen.Event(new Params("post").Add("name", Ascii(name)).Add("speed", v), false);
+    }
+    void MyStats(Obj p) {                                      // mes arrêts et démolitions, d'après mes totaux
+        int s = Int(p, "Saves", 0), d = Int(p, "Demos", 0);
+        if (saves >= 0 && s > saves) { Log.Write("ARRÊT"); screen.Event(new Params("save").Add("n", s), false); }
+        if (demos >= 0 && d > demos) { Log.Write("DÉMOLITION"); screen.Event(new Params("demo").Add("n", d), false); }
+        saves = s; demos = d;
+    }
+
     void SendGoal(int t, Goal g) {
         bool mine = team >= 0 && t == team;
         int v = Kmh(g.Raw);
         Log.Write("BUT de " + (g.Name == "" ? "?" : g.Name) + (mine ? " (nous) " : " (adversaire) ") + v + " km/h");
         Params p = new Params("goal").Add("mine", mine ? 1 : 0).Add("team", t).Add("name", Ascii(g.Name)).Add("speed", v);
         if (Ascii(g.Assist) != "") p.Add("assist", Ascii(g.Assist));
-        if (IsMe(g.Name)) p.Add("self", 1);
+        if (IsMe(g.Name)) { p.Add("self", 1); topGoal = Math.Max(topGoal, v); }
         screen.Event(p, false);
     }
 
@@ -374,7 +414,8 @@ class Match {
         Params p = new Params(won ? "win" : "loss").Add("b", sc[0]).Add("o", sc[1]).Add("me", team).Add("m", mode)
             .Add("rk", known ? pl[1] : 0).Add("ot", overtime ? 1 : 0).Add("ts", ts)
             .Add("g", Int(me, "Goals", 0)).Add("a", Int(me, "Assists", 0)).Add("sv", Int(me, "Saves", 0))
-            .Add("sh", Int(me, "Shots", 0)).Add("pts", Int(me, "Score", 0));
+            .Add("sh", Int(me, "Shots", 0)).Add("pts", Int(me, "Score", 0))
+            .Add("top", BallKmh(topHit)).Add("tg", (int)topGoal);
         Log.Write((won ? "VICTOIRE " : "Défaite ") + sc[team] + "-" + sc[1 - team] + " (playlist " + playlist + ")");
         screen.Event(p, true);
     }
@@ -383,10 +424,16 @@ class Match {
         List<Obj> players = Arr(d, "Players");
         Obj game = Sub(d, "Game") ?? new Obj();
         int b0 = score[0], b1 = score[1];
+        string c0 = null, c1 = null;
         foreach (Obj t in Arr(game, "Teams")) {
             int n = Int(t, "TeamNum", -1), v = Int(t, "Score", 0);
-            if (n == 0 || n == 1) score[n] = over ? Math.Max(score[n], v) : v;       // après la fin : jamais à la baisse
+            if (n != 0 && n != 1) continue;
+            score[n] = over ? Math.Max(score[n], v) : v;       // après la fin : jamais à la baisse
+            string h = Hex(t);
+            if (h != null) { if (n == 0) c0 = h; else c1 = h; }
         }
+        if (c0 != null && c1 != null) colors = c0 + "-" + c1;
+        Seen(Num(Val(Sub(game, "Ball"), "Speed")));
         if (over) { if (!doubt) Finish(); return; }
         playlist = Int(game, "PlaylistId", playlist);
         overtime = Val(game, "bOvertime") is bool && (bool)Val(game, "bOvertime");
@@ -409,6 +456,7 @@ class Match {
             if (!rep) teams[name.ToLowerInvariant()] = n;
             if (!IsMe(name)) continue;
             me = p;
+            if (!rep && !replay) MyStats(p);
             if (team != n && !(rep && team >= 0)) {
                 team = n;
                 Log.Write("Équipe détectée : " + (n == 1 ? "orange" : "bleue"));
@@ -421,6 +469,7 @@ class Match {
         if (rep) { if (lastP != null && late) Push(lastP); return; }
         Params live = new Params("live").Add("b", score[0]).Add("o", score[1]).Add("t", left)
             .Add("ot", overtime ? 1 : 0).Add("me", team);
+        if (colors != null) live.Add("c", colors);
         if (live.ToString() != last || late) Push(live);
     }
     void Push(Params p) { lastP = p; last = p.ToString(); lastT = Stopwatch.StartNew(); screen.Score(p); }
@@ -822,7 +871,7 @@ class MainForm : Form {
         if (testing) return;
         if (match.Playing) { Log.Write("Test impossible pendant un match"); return; }
         testing = true;
-        Log.Write("Test de l'écran (20 s environ)…");
+        Log.Write("Test de l'écran (30 s environ)…");
         string me = cfg.Pseudo;
         ThreadPool.QueueUserWorkItem(_ => {
             Action<int, int, int, int, int> live = (n, b, o, sec, ot) => {
@@ -833,7 +882,13 @@ class MainForm : Form {
             };
             live(3, 0, 0, 300, 0);
             if (!match.Playing) screen.Event(new Params("goal").Add("mine", 1).Add("team", 0).Add("name", me).Add("speed", 104).Add("self", 1), false);
-            live(6, 1, 0, 33, 0);
+            live(5, 1, 0, 120, 0);
+            if (!match.Playing) screen.Event(new Params("save").Add("n", 1), false);
+            live(3, 1, 0, 80, 0);
+            if (!match.Playing) screen.Event(new Params("post").Add("name", "Adversaire").Add("speed", 92), false);
+            live(3, 1, 0, 60, 0);
+            if (!match.Playing) screen.Event(new Params("demo").Add("n", 1), false);
+            live(4, 1, 0, 33, 0);
             if (!match.Playing) screen.Event(new Params("goal").Add("mine", 0).Add("team", 1).Add("name", "Adversaire").Add("speed", 76), false);
             live(6, 1, 1, 0, 1);
             if (!match.Playing) screen.Event(new Params("win").Add("b", 2).Add("o", 1), true);

@@ -1,11 +1,11 @@
 # GoalDock
 
-Un petit écran de bureau pour Rocket League : score en direct, annonce des buts, rangs et statistiques, avec des LED à la couleur de ton équipe.
+Un petit écran de bureau pour Rocket League : score en direct, annonce des buts, rangs et statistiques, avec des LED aux vraies couleurs de ton équipe.
 
 ![Le site pendant un match](docs/images/site-match.png)
 
-- **En match** : score, chrono, buteur et vitesse du tir
-- **Entre les matchs** : tes rangs, tes statistiques et tes 5 derniers matchs
+- **En match** : score, chrono, buteur et vitesse du tir, avec une animation sur les poteaux, tes arrêts et tes démolitions
+- **Entre les matchs** : tes rangs, tes statistiques, ta frappe record et tes 5 derniers matchs
 - **Sur ton téléphone** : tout le détail et les réglages, sur `http://rocket.local`
 - **Sans mod** : les données viennent de la [Stats API officielle](https://www.rocketleague.com/en/developer/stats-api) du jeu
 
@@ -58,7 +58,7 @@ L'écran redémarre et affiche un rang. Son adresse est écrite tout en bas.
 
 ### Étape 4 : vérifier
 
-Clique sur **Tester l'écran** : un faux match doit s'afficher pendant environ 20 secondes. Ensuite, lance Rocket League et joue.
+Clique sur **Tester l'écran** : un faux match doit s'afficher pendant environ 30 secondes. Ensuite, lance Rocket League et joue.
 
 Le jeu ne communique pas tes rangs : règle-les sur `http://rocket.local`, page **Rangs**.
 

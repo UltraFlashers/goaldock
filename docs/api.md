@@ -18,8 +18,11 @@ Toutes les adresses partent de `http://rocket.local`. L'API n'a pas de mot de pa
 Évènements envoyés par RL Bridge, pratiques pour tester :
 
 ```
-/event?type=live&b=2&o=1&t=187&ot=0&me=0
+/event?type=live&b=2&o=1&t=187&ot=0&me=0&c=1873FF-C26418
 /event?type=goal&mine=1&team=0&name=Alex&speed=96
+/event?type=post&name=Alex&speed=92
+/event?type=save&n=2
+/event?type=demo&n=1
 /event?type=win
 /event?type=end
 ```

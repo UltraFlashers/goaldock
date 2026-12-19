@@ -34,7 +34,7 @@ class H(http.server.BaseHTTPRequestHandler):
             tot = [[0] * 8 for _ in range(9)]
             for m in hist:
                 for k, v in enumerate((1, m["w"], m["u"], m["t"], m["g"], m["a"], m["sv"], m["g"] + 3)): tot[m["m"]][k] += v
-            return s.out(dict(tot=tot, m=hist))
+            return s.out(dict(tot=tot, rec=dict(hit=142, hitd="18/12 21:04", goal=118, goald="17/12 20:15"), m=hist))
         if p == "/step":
             r = ranks[int(q["m"])]
             if q["what"] == "mmr": r["mmr"] = max(0, r["mmr"] + int(q["v"]))

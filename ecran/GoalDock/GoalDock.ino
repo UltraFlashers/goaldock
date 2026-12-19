@@ -79,9 +79,10 @@ struct Match {                            // 20 octets, enregistré tel quel en 
   uint32_t ts;                            // heure locale du PC (secondes)
   uint8_t mode, us, them, flags;          // flags : 1 victoire, 2 prolongation, 4 classé, 8 équipe orange
   uint8_t g, a, sv, sh;                   // mes buts, passes, arrêts, tirs
-  uint16_t pts, spare;
-  uint32_t spare2;
+  uint16_t pts, top;                      // mes points, ma frappe la plus rapide (km/h)
+  uint16_t tg, spare;                     // mon but le plus rapide (km/h)
 };
+struct Record { uint16_t v, spare; uint32_t ts; };   // vitesse en km/h et date
 struct Totals { uint32_t n, w, gf, ga, g, a, sv, sh; };
 
 // ---------- Données ----------
@@ -138,10 +139,13 @@ String ipText;
 #define V_LIVE 1                          // score + chrono
 #define V_GOAL 2                          // but marqué
 #define V_END  3                          // victoire / défaite
+#define V_POP  4                          // poteau, arrêt, démolition
 #define LIVE_TIMEOUT 20000UL              // sans nouvelles du PC pendant 20 s -> retour au rang
 int view = V_RANK;
 bool liveOn = false, liveDirty = false, viewRedraw = false;
-unsigned long liveLast = 0, goalUntil = 0, endUntil = 0;
+unsigned long liveLast = 0, goalUntil = 0, endUntil = 0, popUntil = 0;
+int popType = 0, popN = 0, popSpeed = 0;  // 1 poteau, 2 arrêt, 3 démolition
+String popName;
 int scB = 0, scO = 0, gameT = 300, myTeam = -1;   // myTeam : 0 bleu, 1 orange, -1 inconnu
 bool overtime = false;
 String goalName, goalAssist;
@@ -156,6 +160,7 @@ Match hist[HIST_MAX];                     // du plus ancien au plus récent
 int histN = 0;
 int histRev = 1, cfgRev = 1;              // augmentent à chaque changement (pour le site)
 Totals tot[NTOT];
+Record recHit = {}, recGoal = {};         // records, gardés même quand le match sort de la liste
 
 // Pages de l'écran : 0-7 = rang du mode, 8-10 = stats 1v1/2v2/3v3, 11 = 5 derniers matchs
 #define P_STATS 8
@@ -176,6 +181,8 @@ void saveHist() {
   Preferences p;
   p.begin("rlhist", false);
   p.putBytes("tot", tot, sizeof(tot));
+  p.putBytes("rh", &recHit, sizeof(Record));
+  p.putBytes("rg", &recGoal, sizeof(Record));
   if (histN) p.putBytes("m", hist, histN * sizeof(Match));
   else p.remove("m");
   p.end();
@@ -185,12 +192,19 @@ void loadHist() {
   Preferences p;
   p.begin("rlhist", false);               // false : crée l'espace au premier démarrage
   if (p.getBytesLength("tot") == sizeof(tot)) p.getBytes("tot", tot, sizeof(tot));
+  if (p.getBytesLength("rh") == sizeof(Record)) p.getBytes("rh", &recHit, sizeof(Record));
+  if (p.getBytesLength("rg") == sizeof(Record)) p.getBytes("rg", &recGoal, sizeof(Record));
   size_t len = p.getBytesLength("m");
   if (len && len <= sizeof(hist) && len % sizeof(Match) == 0) {
     p.getBytes("m", hist, len);
     histN = len / sizeof(Match);
   }
   p.end();
+}
+
+void addRecords(const Match& m) {
+  if (m.top > recHit.v) { recHit.v = m.top; recHit.ts = m.ts; }
+  if (m.tg > recGoal.v) { recGoal.v = m.tg; recGoal.ts = m.ts; }
 }
 
 void addMatch(const Match& m) {
@@ -202,6 +216,7 @@ void addMatch(const Match& m) {
   }
   hist[histN++] = m;
   addTotals(m, 1);
+  addRecords(m);
   saveHist();
 }
 
@@ -542,7 +557,8 @@ void drawStats(int m) {
   row(224, "Arrets/match", avg(t.sv), 0xFFFF);
   row(246, "Moyenne", avg(t.gf) + "-" + avg(t.ga), 0xFFFF);
   int s = streakOf(m);
-  if (s) row(272, "Serie en cours", String(abs(s)) + (s > 0 ? " V" : " D"), s > 0 ? GREEN : RED);
+  if (recHit.v) row(290, "Record km/h", String((int)recHit.v), to565(255, 200, 40));
+  if (s) row(268, "Serie en cours", String(abs(s)) + (s > 0 ? " V" : " D"), s > 0 ? GREEN : RED);
 }
 
 // Page « 5 derniers matchs », tous modes confondus
@@ -618,8 +634,29 @@ void drawScreen() {
 }
 
 // ---------- Écrans de match ----------
+const uint8_t TEAM_DEF[2][3] = {{30, 130, 255}, {255, 120, 0}};
+uint8_t teamRGB[2][3] = {{30, 130, 255}, {255, 120, 0}};   // couleurs du match en cours
+
 uint16_t teamColor(int team, int div = 1) {
-  return team == 1 ? to565(255 / div, 120 / div, 0) : to565(30 / div, 130 / div, 255 / div);
+  const uint8_t* c = teamRGB[team == 1 ? 1 : 0];
+  return to565(c[0] / div, c[1] / div, c[2] / div);
+}
+
+void defaultColors() { memcpy(teamRGB, TEAM_DEF, sizeof(teamRGB)); }
+
+// "1873FF-C26418" : couleurs envoyées par le jeu, ravivées pour les LED. Renvoie true si elles changent.
+bool setTeamColors(const String& s) {
+  if (s.length() != 13 || s[6] != '-') return false;
+  uint8_t n[2][3];
+  for (int t = 0; t < 2; t++) {
+    long v = strtol(s.substring(t * 7, t * 7 + 6).c_str(), nullptr, 16);
+    int c[3] = {(int)(v >> 16) & 255, (int)(v >> 8) & 255, (int)v & 255};
+    int mx = max(c[0], max(c[1], c[2]));
+    for (int i = 0; i < 3; i++) n[t][i] = mx < 40 ? TEAM_DEF[t][i] : c[i] * 255 / mx;   // trop sombre : couleur par défaut
+  }
+  if (memcmp(n, teamRGB, sizeof(n)) == 0) return false;
+  memcpy(teamRGB, n, sizeof(n));
+  return true;
 }
 
 // Texte centré en x sur cx, avec fond (réécrit par-dessus l'ancien sans clignoter)
@@ -653,7 +690,7 @@ void drawLive(bool full) {
         gfx->drawRoundRect(x, 66, 74, 96, 10, 0xFFFF);
         gfx->drawRoundRect(x + 1, 67, 72, 94, 9, 0xFFFF);
       }
-      textAt(t == myTeam ? "NOUS" : (t ? "ORANGE" : "BLEU"), x + 37, 144, 1, 0xFFFF, teamColor(t, 3));
+      textAt(t == myTeam ? "NOUS" : myTeam >= 0 ? "EUX" : (t ? "ORANGE" : "BLEU"), x + 37, 144, 1, 0xFFFF, teamColor(t, 3));
     }
     centerText(ipText, 304, 1, 0xFFFF);
   }
@@ -693,6 +730,42 @@ void drawGoal() {
   }
 }
 
+// Poteau, arrêt ou démolition : un dessin simple, un mot, un chiffre
+void drawPop() {
+  const uint16_t BG = to565(10, 18, 45), W = 0xFFFF;
+  uint16_t c = popType == 1 ? W : popType == 2 ? to565(0, 230, 160) : to565(255, 70, 40);
+  gfx->fillScreen(BG);
+  gfx->drawRoundRect(1, 1, 170, 318, 20, c);
+  gfx->drawRoundRect(2, 2, 168, 316, 19, c);
+  if (popType == 1) {                                // un but vu de face, la balle sur la barre
+    gfx->fillRect(26, 70, 120, 8, c);
+    gfx->fillRect(26, 70, 8, 80, c);
+    gfx->fillRect(138, 70, 8, 80, c);
+    gfx->fillRoundRect(98, 44, 26, 26, 13, to565(255, 200, 40));
+  } else if (popType == 2) {                         // un mur qui arrête la balle
+    for (int y = 0; y < 4; y++)
+      for (int x = 0; x < 2; x++) gfx->fillRect(92 + x * 28 - (y % 2) * 10, 50 + y * 25, 25, 21, c);
+    gfx->fillRoundRect(44, 85, 30, 30, 15, W);
+  } else {                                           // un éclat
+    for (int k = 0; k < 2; k++)                      // grande étoile, puis une petite au centre
+      for (int i = 0; i < 8; i++) {
+        float a = i * 0.785f + k * 0.39f, r = k ? 30 : (i % 2 ? 46 : 62), w = k ? 12 : 24;
+        gfx->fillTriangle(86 + cos(a) * r, 104 + sin(a) * r, 86 + cos(a + 0.6f) * w, 104 + sin(a + 0.6f) * w,
+                          86 + cos(a - 0.6f) * w, 104 + sin(a - 0.6f) * w, k ? to565(255, 200, 40) : c);
+        gfx->fillTriangle(86, 104, 86 + cos(a + 0.6f) * w, 104 + sin(a + 0.6f) * w,
+                          86 + cos(a - 0.6f) * w, 104 + sin(a - 0.6f) * w, k ? to565(255, 200, 40) : c);
+      }
+  }
+  centerText(popType == 1 ? "POTEAU !" : popType == 2 ? "ARRET !" : "BOUM !", 176, 3, c);
+  if (popType == 1) {
+    if (popName.length()) centerFont(popName, 226, &FreeSansBold9pt7b, W);
+    if (popSpeed > 0) centerText(String(popSpeed) + " km/h", 244, 3, W);
+  } else {
+    centerText(String(popN), 216, 6, W);
+    centerText(popType == 2 ? (popN > 1 ? "arrets" : "arret") : (popN > 1 ? "demolitions" : "demolition"), 274, 2, c);
+  }
+}
+
 void drawEnd() {
   uint16_t c = endWin ? to565(0, 230, 90) : to565(255, 70, 70);
   gfx->fillScreen(to565(10, 18, 45));
@@ -709,14 +782,15 @@ void drawEnd() {
 void updateView() {
   unsigned long now = millis();
   if (liveOn && now - liveLast > LIVE_TIMEOUT) liveOn = false;
-  int want = now < goalUntil ? V_GOAL : now < endUntil ? V_END : liveOn ? V_LIVE : V_RANK;
+  int want = now < goalUntil ? V_GOAL : now < endUntil ? V_END : liveOn && now < popUntil ? V_POP : liveOn ? V_LIVE : V_RANK;
   if (want != view || viewRedraw) {
     view = want;
     viewRedraw = liveDirty = false;
     if (view == V_GOAL) drawGoal();
     else if (view == V_END) drawEnd();
+    else if (view == V_POP) drawPop();
     else if (view == V_LIVE) drawLive(true);
-    else { drawScreen(); lastRot = millis(); }
+    else { defaultColors(); drawScreen(); lastRot = millis(); }
   } else if (view == V_LIVE && liveDirty) {
     liveDirty = false;
     drawLive(false);
@@ -744,6 +818,16 @@ void updateLeds() {
         ring.setPixelColor(i, (on || i == head || i == (head + RING_COUNT / 2) % max(1, RING_COUNT))
                                   ? ring.Color(fxR, fxG, fxB) : 0);
       r = on ? fxR : 0; g = on ? fxG : 0; b = on ? fxB : 0;
+    } else if (fxType >= 5) {                        // poteau : éclairs / arrêt : tour qui se remplit / démolition : crépitement
+      int left = fxUntil - millis();
+      bool on = fxType == 5 ? (millis() / 60) % 2 : true;
+      int fill = RING_COUNT ? (900 - min(left, 900)) * RING_COUNT / 600 : 0;
+      r = g = b = 0;
+      for (int i = 0; i < RING_COUNT; i++) {
+        bool lit = fxType == 5 ? on : fxType == 6 ? i <= fill : random(3) == 0;
+        ring.setPixelColor(i, lit ? ring.Color(fxR, fxG, fxB) : 0);
+      }
+      if (fxType == 7 ? random(2) == 0 : on) { r = fxR; g = fxG; b = fxB; }
     } else {                                         // but adverse / défaite : pulsation lente
       float k = 0.15 + 0.85 * (0.5 + 0.5 * sin(millis() / 160.0));
       r = fxR * k; g = fxG * k; b = fxB * k;
@@ -752,7 +836,8 @@ void updateLeds() {
   } else {                                           // respiration couleur du rang (ou de l'équipe)
     float k = 0.35 + 0.65 * (0.5 + 0.5 * sin(millis() / 900.0));
     if (liveOn && myTeam >= 0) {                     // en match : couleur de mon équipe
-      r = (myTeam ? 255 : 0) * k; g = (myTeam ? 110 : 120) * k; b = (myTeam ? 0 : 255) * k;
+      const uint8_t* c = teamRGB[myTeam];
+      r = c[0] * k; g = c[1] * k; b = c[2] * k;
     } else {
       r = RANK_RGB[d.rank][0] * k;
       g = RANK_RGB[d.rank][1] * k;
@@ -849,6 +934,7 @@ void handleEvent() {
     m.flags = (t == "win" ? 1 : 0) | (num("ot", 1) ? 2 : 0) | (num("rk", 1) ? 4 : 0) | (org ? 8 : 0);
     m.g = num("g", 99); m.a = num("a", 99); m.sv = num("sv", 99); m.sh = num("sh", 255);
     m.pts = num("pts", 9999);
+    m.top = num("top", 250); m.tg = num("tg", 250);   // une balle ne dépasse pas 216 km/h
     addMatch(m);
     if (server.arg("late") == "1") {                 // reçu en retard : enregistré, sans animation
       server.send(200, "text/plain", "ok");
@@ -858,6 +944,7 @@ void handleEvent() {
   if (t == "live") {
     int me = server.hasArg("me") ? constrain(server.arg("me").toInt(), -1, 1) : -1;
     if (me != myTeam) { myTeam = me; if (view == V_LIVE) viewRedraw = true; }
+    if (setTeamColors(server.arg("c")) && view == V_LIVE) viewRedraw = true;
     scB = server.arg("b").toInt();
     scO = server.arg("o").toInt();
     gameT = server.arg("t").toInt();
@@ -866,11 +953,25 @@ void handleEvent() {
     liveLast = millis();
   } else if (t == "end") {                           // match quitté
     liveOn = false;
+  } else if (t == "post" || t == "save" || t == "demo") {
+    popType = t == "post" ? 1 : t == "save" ? 2 : 3;
+    popN = constrain(server.arg("n").toInt(), 1, 99);
+    popSpeed = constrain(server.arg("speed").toInt(), 0, 250);
+    popName = server.arg("name").substring(0, 16);
+    popUntil = millis() + 2200;
+    if (view == V_POP || view == V_LIVE) viewRedraw = true;
+    if (millis() >= fxUntil || fxType >= 5) {        // ne coupe pas l'effet d'un but
+      fxType = 4 + popType;
+      fxR = popType == 2 ? 0 : 255; fxG = popType == 1 ? 255 : popType == 2 ? 230 : 60; fxB = popType == 1 ? 255 : popType == 2 ? 160 : 0;
+      fxUntil = millis() + 900;
+    }
   } else if (t == "goal") {
     bool mine = server.arg("mine") == "1";
     bool orange = server.arg("team") == "1";
     fxType = mine ? 1 : 2;
-    fxR = orange ? 255 : 0; fxG = orange ? 110 : 120; fxB = orange ? 0 : 255;
+    const uint8_t* c = teamRGB[orange ? 1 : 0];
+    fxR = c[0]; fxG = c[1]; fxB = c[2];
+    popUntil = 0;
     fxUntil = millis() + (mine ? 3500 : 2000);
     goalMine = mine; goalTeam = orange ? 1 : 0;
     goalSelf = server.arg("self") == "1";
@@ -898,7 +999,7 @@ void handleEvent() {
 // Historique : /hist (JSON, du plus récent au plus ancien) et /hist.csv (pour Excel)
 void handleHist() {
   String j;
-  j.reserve(histN * 130 + 600);
+  j.reserve(histN * 145 + 800);
   j += "{\"tot\":[";
   for (int i = 0; i < NTOT; i++) {
     const Totals& t = tot[i];
@@ -908,28 +1009,30 @@ void handleHist() {
              (unsigned long)t.sv, (unsigned long)t.sh);
     j += b;
   }
-  j += "],\"m\":[";
+  j += "],\"rec\":{\"hit\":" + String((int)recHit.v) + ",\"hitd\":\"" + (recHit.v ? dateText(recHit.ts, false) : String("")) +
+       "\",\"goal\":" + String((int)recGoal.v) + ",\"goald\":\"" + (recGoal.v ? dateText(recGoal.ts, false) : String("")) + "\"}";
+  j += ",\"m\":[";
   for (int i = histN - 1; i >= 0; i--) {
     const Match& m = hist[i];
-    char b[160];
-    snprintf(b, sizeof(b), "%s{\"ts\":%lu,\"d\":\"%s\",\"m\":%d,\"u\":%d,\"t\":%d,\"w\":%d,\"org\":%d,\"ot\":%d,\"rk\":%d,\"g\":%d,\"a\":%d,\"sv\":%d}",
+    char b[180];
+    snprintf(b, sizeof(b), "%s{\"ts\":%lu,\"d\":\"%s\",\"m\":%d,\"u\":%d,\"t\":%d,\"w\":%d,\"org\":%d,\"ot\":%d,\"rk\":%d,\"g\":%d,\"a\":%d,\"sv\":%d,\"top\":%d}",
              i < histN - 1 ? "," : "", (unsigned long)m.ts, dateText(m.ts, false).c_str(), m.mode, m.us, m.them,
-             m.flags & 1, (m.flags >> 3) & 1, (m.flags >> 1) & 1, (m.flags >> 2) & 1, m.g, m.a, m.sv);
+             m.flags & 1, (m.flags >> 3) & 1, (m.flags >> 1) & 1, (m.flags >> 2) & 1, m.g, m.a, m.sv, m.top);
     j += b;
   }
   server.send(200, "application/json", j + "]}");
 }
 
 void handleHistCsv() {
-  String c = "\xEF\xBB\xBF" "Date;Mode;Classé;Résultat;Nous;Eux;Prolongation;Buts;Passes;Arrêts;Tirs;Points\r\n";
+  String c = "\xEF\xBB\xBF" "Date;Mode;Classé;Résultat;Nous;Eux;Prolongation;Buts;Passes;Arrêts;Tirs;Points;Frappe max (km/h);But max (km/h)\r\n";
   c.reserve(histN * 75 + 200);
   for (int i = histN - 1; i >= 0; i--) {
     const Match& m = hist[i];
     char b[140];
-    snprintf(b, sizeof(b), "%s;%s;%s;%s;%d;%d;%s;%d;%d;%d;%d;%d\r\n", dateText(m.ts, true).c_str(),
+    snprintf(b, sizeof(b), "%s;%s;%s;%s;%d;%d;%s;%d;%d;%d;%d;%d;%d;%d\r\n", dateText(m.ts, true).c_str(),
              m.mode < NMODES ? MODES[m.mode] : "Autre", m.flags & 4 ? "oui" : "non",
              m.flags & 1 ? "Victoire" : "Défaite", m.us, m.them, m.flags & 2 ? "oui" : "non",
-             m.g, m.a, m.sv, m.sh, m.pts);
+             m.g, m.a, m.sv, m.sh, m.pts, m.top, m.tg);
     c += b;
   }
   server.sendHeader("Content-Disposition", "attachment; filename=matchs_rocket_league.csv");
@@ -943,6 +1046,8 @@ void handleHistDel() {                               // retire un match et corri
       addTotals(hist[i], -1);
       memmove(hist + i, hist + i + 1, (histN - 1 - i) * sizeof(Match));
       histN--;
+      recHit = {}; recGoal = {};                     // records recalculés sur les matchs restants
+      for (int k = 0; k < histN; k++) addRecords(hist[k]);
       saveHist();
       if (pageNo >= P_STATS) drawScreen();
       break;
@@ -952,6 +1057,7 @@ void handleHistDel() {                               // retire un match et corri
 
 void handleHistClear() {
   histN = 0;
+  recHit = {}; recGoal = {};
   memset(tot, 0, sizeof(tot));
   saveHist();
   if (pageNo >= P_STATS) drawScreen();
