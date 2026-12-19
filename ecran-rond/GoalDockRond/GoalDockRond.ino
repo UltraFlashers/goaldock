@@ -388,14 +388,15 @@ void anneau(Rgb c, float force = 1) {                  // lumière sur tout le t
   couronne(240, 240, 227, 231, BLANC, 90 + (int)(120 * force));
 }
 
-void drawBoot(const String& t) {
+void drawBoot(const String& t, const String& t2 = "") {
   fond(CIEL, OMBRE);
   eclaireBalle(mBalle124, TEAM_DEF[0]);
   arc(-176, -4, 228, 10, TEAM_DEF[0], 255, 16);
   arc(4, 176, 228, 10, TEAM_DEF[1], 255, 16);
   image(balle, 240, 166);
   texte(F74, "GOALDOCK", 240, 306, BLANC);
-  texte(F34, t, 240, 356, GRIS);
+  texte(F34, t, 240, 356, t2 == "" ? GRIS : BLANC);
+  texte(F34, t2, 240, 398, GRIS);
   montre();
 }
 
@@ -1057,7 +1058,7 @@ void setup() {
   server.on("/event", handleEvent);            // effets de match (RL Bridge)
   server.begin();
 
-  if (!setupMode) { drawBoot(String(NOM) + ".local"); delay(2500); }
+  if (!setupMode) { drawBoot(String(NOM) + ".local", WiFi.localIP().toString()); delay(4000); }   // adresses du site
   viewT0 = millis();
   viewRedraw = true;
 }

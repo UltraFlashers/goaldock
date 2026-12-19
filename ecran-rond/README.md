@@ -1,0 +1,88 @@
+# L'écran rond
+
+La version ronde et tactile de GoalDock, pour le **Waveshare ESP32-S3-Touch-LCD-2.8C**. Elle est **en test**.
+
+![Les pages de l'écran rond](../docs/images/ecran-rond.png)
+
+## 1. Installer le programme
+
+1. Sur un ordinateur, ouvre **[la page d'installation](https://ultraflashers.github.io/goaldock/)** avec Chrome ou Edge.
+2. Branche l'écran avec un câble USB-C **de données**.
+3. Clique sur **Installer sur l'écran**. La page reconnaît le modèle rond toute seule.
+
+Tu préfères l'IDE Arduino ? Voir [plus bas](#avec-lide-arduino).
+
+## 2. Premier démarrage : le Wi-Fi
+
+L'écran affiche d'abord « Connexion au Wi-Fi… ». Comme il ne connaît pas encore ton réseau, il passe en **Réglage du Wi-Fi**.
+
+![Les étapes du premier démarrage](../docs/images/rond-wifi.png)
+
+1. **Scanne le premier QR code** avec l'appareil photo de ton téléphone, puis accepte de rejoindre le réseau **GoalDock**.
+   Sans QR code : choisis le réseau **GoalDock** dans les réglages Wi-Fi, mot de passe **goaldock**.
+2. Le téléphone peut prévenir que ce réseau n'a pas d'accès à Internet. C'est normal : **reste connecté**.
+3. La page de réglage s'ouvre souvent toute seule. Sinon, **scanne le deuxième QR code**, qui s'affiche dès que ton téléphone est connecté, ou ouvre `http://192.168.4.1`.
+4. **Choisis ton Wi-Fi** dans la liste, écris son mot de passe, puis appuie sur **Connecter l'écran**.
+   Il faut un réseau en **2,4 GHz**, le même que celui du PC de jeu.
+5. L'écran redémarre. Il montre son adresse pendant quelques secondes, puis un rang : **c'est réglé**. Il se souviendra de ton Wi-Fi.
+6. Remets ton téléphone sur ton Wi-Fi habituel.
+
+## 3. Régler ton pseudo et tes rangs
+
+1. Sur ton téléphone, ouvre `http://rond.local`.
+2. Page **Réglages** : écris ton **pseudo exactement comme en jeu**, puis **Enregistrer**.
+3. Page **Rangs** : règle tes rangs, car le jeu ne les communique pas.
+
+## 4. Relier le PC
+
+Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#étape-3--installer-lapplication-sur-le-pc). L'application trouve l'écran rond toute seule, même si elle indique `rocket.local` comme adresse. Avec les deux écrans, elle met à jour les deux.
+
+## Utiliser l'écran
+
+- **Toucher, ou glisser vers la gauche** : page suivante.
+- **Glisser vers la droite** : page précédente.
+- Pendant un match, l'écran passe tout seul au score.
+
+## Changer de Wi-Fi
+
+- **L'écran est encore connecté** : `http://rond.local`, page **Réglages**, puis **Changer de réseau**.
+- **Le réseau n'existe plus** : après quelques secondes, l'écran affiche « Wi-Fi introuvable » et le premier QR code. Reprends l'étape 2.
+
+## Ça ne marche pas ?
+
+| Problème | Solution |
+|---|---|
+| « Wi-Fi introuvable » juste après le réglage | Mot de passe mal écrit, ou réseau en 5 GHz uniquement. Reprends l'étape 2 |
+| « Wi-Fi introuvable » après une coupure de courant | Ta box démarre moins vite que l'écran. Il réessaie tout seul au bout de 5 minutes, ou débranche-le et rebranche-le |
+| `rond.local` ne s'ouvre pas | Débranche et rebranche l'écran : son adresse chiffrée s'affiche au démarrage, par exemple `192.168.1.42`. Ouvre-la dans le navigateur |
+| RL Bridge affiche « Écran : injoignable » | Écris cette adresse chiffrée dans « Adresse de l'écran », puis **Enregistrer** |
+| L'écran reste noir | Avec l'IDE Arduino, vérifie que PSRAM est sur **OPI PSRAM** |
+
+## Avec l'IDE Arduino
+
+1. Installe le core **esp32** d'Espressif en version **3.3.x**, et la bibliothèque **PNGdec**.
+2. Ouvre `GoalDockRond/GoalDockRond.ino`.
+3. Dans le menu **Outils** :
+
+| Réglage | Valeur |
+|---|---|
+| Type de carte | ESP32S3 Dev Module |
+| USB CDC On Boot | Enabled |
+| Flash Size | 16MB |
+| Partition Scheme | 16M Flash (3MB APP/9.9MB FATFS) |
+| PSRAM | OPI PSRAM |
+
+4. Téléverse. Rien à écrire dans le code : le Wi-Fi se règle avec le téléphone, comme à l'étape 2.
+
+## Mettre ses propres écussons (facultatif)
+
+Les écussons GoalDock sont déjà dans le programme. Pour les remplacer, mets tes images dans un dossier `icons` à la racine d'une carte micro SD, avec les [mêmes noms de fichiers](../ecran/carte-sd/LISEZ-MOI.md) que le petit écran.
+
+## Les fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `GoalDockRond/GoalDockRond.ino` | Le programme : pages, matchs, Wi-Fi, site |
+| `GoalDockRond/carte.h` | Le pilote de la carte : écran, tactile, carte SD |
+| `GoalDockRond/dessin.h` | Le moteur de dessin |
+| `images/` | Les dessins et les scripts qui créent `images.h` |

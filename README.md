@@ -33,6 +33,8 @@ Aucune soudure sans l'anneau LED, et rien à programmer.
 
 ### Étape 2 : régler le Wi-Fi et ton pseudo
 
+> Tu as l'écran **rond** ? Suis plutôt [son guide](ecran-rond/README.md#2-premier-démarrage--le-wi-fi), puis reviens à l'étape 3.
+
 <img src="docs/images/reglage-wifi.png" width="150" align="right" alt="Écran de réglage Wi-Fi">
 
 1. Sur ton téléphone, rejoins le réseau **GoalDock**, mot de passe **goaldock**.
@@ -78,9 +80,11 @@ Copie **le contenu** du dossier [`ecran/carte-sd`](ecran/carte-sd/) (le dossier 
 
 GoalDock existe aussi en rond et tactile, sur le **Waveshare ESP32-S3-Touch-LCD-2.8C**. Cette version est **en test** : dis-nous si quelque chose cloche.
 
-L'installation est la même, avec ces différences :
+**[Suis le guide de l'écran rond](ecran-rond/README.md)** : installation, premier démarrage et réglage du Wi-Fi en images.
 
-- **Wi-Fi** : scanne les deux QR codes affichés avec ton téléphone.
+Ce qui change par rapport au petit :
+
+- **Wi-Fi** : deux QR codes à scanner, rien à taper pour rejoindre l'écran.
 - **Adresse** : `http://rond.local` au lieu de `http://rocket.local`.
 - **Tactile** : touche l'écran ou glisse le doigt pour changer de page.
 - **Écussons** : ils sont déjà dedans, la carte SD ne sert qu'à mettre les tiens.
