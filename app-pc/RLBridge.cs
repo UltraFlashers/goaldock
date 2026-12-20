@@ -265,6 +265,17 @@ class Display {
 }
 
 // Suit un match à partir des messages du jeu
+// Compte une action signalée de deux façons par le jeu, son annonce et mon total, sans la compter deux fois
+class Tally {
+    int first, total, announced, shown;                        // first : total au début, -1 = pas encore vu
+    public Tally() { Reset(); }
+    public void Reset() { first = -1; total = announced = shown = 0; }
+    public int Count { get { return Math.Max(0, first) + shown; } }
+    public bool Total(int n) { if (first < 0) first = Math.Max(0, n - announced); total = Math.Max(total, n - first); return New(); }
+    public bool Announce() { announced++; return New(); }
+    bool New() { int m = Math.Max(total, announced); if (m <= shown) return false; shown = m; return true; }
+}
+
 // Les deux écrans GoalDock (le petit et le rond), vus comme un seul. Celui qui est absent est ignoré.
 class Screens {
     readonly Display a, b;
@@ -291,7 +302,7 @@ class Match {
     string last;
     Params lastP;
     Stopwatch lastT;
-    int saves, demos;                                          // derniers totaux vus, -1 = pas encore
+    readonly Tally saves = new Tally(), demos = new Tally();   // mes arrêts et mes démolitions
     double topHit, topGoal;                                    // mes records du match
     Stopwatch lastPost;
     string colors;                                             // couleurs des équipes, "RRGGBB-RRGGBB"
@@ -313,7 +324,7 @@ class Match {
         started = over = overtime = replay = doubt = played = false;
         goalClock = null; score = new int[2]; me = new Obj(); pending = null;
         teams = new Dictionary<string, int>(); last = null; lastP = null; lastT = Stopwatch.StartNew();
-        saves = demos = -1; topHit = topGoal = 0; lastPost = null; colors = null;
+        saves.Reset(); demos.Reset(); topHit = topGoal = 0; lastPost = null; colors = null;
     }
 
     // ---- lecture tolérante du JSON ----
@@ -361,6 +372,7 @@ class Match {
                 case "UpdateState": Update(d); break;
                 case "GoalScored": GoalScored(d); break;
                 case "BallHit": Hit(d); break;
+                case "StatfeedEvent": Feed(d); break;
                 case "CrossbarHit": Post(d); break;
                 case "GoalReplayStart": replay = true; break;
                 case "GoalReplayEnd": replay = false; break;
@@ -418,11 +430,20 @@ class Match {
         Log.Write((bar ? "BARRE de " : "POTEAU de ") + (name == "" ? "?" : name) + " " + v + " km/h");
         screen.Event(p, false);
     }
-    void MyStats(Obj p) {                                      // mes arrêts et démolitions, d'après mes totaux
-        int s = Int(p, "Saves", 0), d = Int(p, "Demos", 0);
-        if (saves >= 0 && s > saves) { Log.Write("ARRÊT"); screen.Event(new Params("save").Add("n", s), false); }
-        if (demos >= 0 && d > demos) { Log.Write("DÉMOLITION"); screen.Event(new Params("demo").Add("n", d), false); }
-        saves = s; demos = d;
+    void MyStats(Obj p) {                                      // mes totaux, plusieurs fois par seconde
+        if (saves.Total(Int(p, "Saves", 0))) Mine("save", saves);
+        if (demos.Total(Int(p, "Demos", 0))) Mine("demo", demos);
+    }
+    void Feed(Obj d) {                                         // annonce du jeu : « Arrêt », « Démolition »…
+        string e = Str(d, "EventName");
+        if (replay || over || !IsMe(Str(Sub(d, "MainTarget"), "Name"))) return;
+        Log.Write("Annonce du jeu : " + e);
+        if (e == "Save" && saves.Announce()) Mine("save", saves);
+        if (Regex.IsMatch(e, "^Demoli(sh|tion)$", RegexOptions.IgnoreCase) && demos.Announce()) Mine("demo", demos);
+    }
+    void Mine(string type, Tally t) {
+        Log.Write(type == "save" ? "ARRÊT" : "DÉMOLITION");
+        screen.Event(new Params(type).Add("n", t.Count), false);
     }
 
     void SendGoal(int t, Goal g) {
