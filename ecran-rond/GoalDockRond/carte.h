@@ -132,7 +132,7 @@ bool ecranInit() {
   p.timings.vsync_pulse_width = 2; p.timings.vsync_back_porch = 18; p.timings.vsync_front_porch = 8;
   p.data_width = 16; p.bits_per_pixel = 16;
   p.num_fbs = 2;                         // on dessine dans l'image cachée, puis on échange
-  p.bounce_buffer_size_px = 10 * LCD_N;
+  p.bounce_buffer_size_px = 20 * LCD_N;   // tampon en mémoire rapide : l'image ne manque jamais de données
   p.psram_trans_align = 64;
   p.hsync_gpio_num = 38; p.vsync_gpio_num = 39; p.de_gpio_num = 40; p.pclk_gpio_num = 41; p.disp_gpio_num = -1;
   const int D[16] = {5, 45, 48, 47, 21, 14, 13, 12, 11, 10, 9, 46, 3, 8, 18, 17};   // B0-4, G0-5, R0-4
@@ -157,8 +157,16 @@ uint16_t* ecranMontre() {
   esp_lcd_panel_draw_bitmap(panel, 0, 0, LCD_N, LCD_N, ecranBuf[ecranBack]);
   xSemaphoreTake(vsync, 0);
   xSemaphoreTake(vsync, pdMS_TO_TICKS(100));
+  esp_lcd_rgb_panel_restart(panel);      // chaque nouvelle image repart bien du haut
   ecranBack ^= 1;
   return ecranBuf[ecranBack];
+}
+
+// Remet l'envoi de l'image à zéro, juste au début d'une image : corrige un glissement sans qu'on le voie.
+// Avec le Wi-Fi, la mémoire peut prendre un instant de retard et l'image se décaler pour de bon.
+void ecranRecale() {
+  xSemaphoreTake(vsync, 0);
+  if (xSemaphoreTake(vsync, pdMS_TO_TICKS(100)) == pdTRUE) esp_lcd_rgb_panel_restart(panel);
 }
 
 void ecranLumiere(int pc) { ledcWrite(PIN_BL, constrain(pc, 0, 100) * 1023 / 100); }
