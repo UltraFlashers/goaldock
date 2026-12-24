@@ -131,7 +131,7 @@ bool ecranInit() {
   p.timings.hsync_pulse_width = 8; p.timings.hsync_back_porch = 10; p.timings.hsync_front_porch = 50;
   p.timings.vsync_pulse_width = 2; p.timings.vsync_back_porch = 18; p.timings.vsync_front_porch = 8;
   p.data_width = 16; p.bits_per_pixel = 16;
-  p.num_fbs = 2;                         // on dessine dans l'image cachée, puis on échange
+  p.num_fbs = 1;                         // une seule image affichée : après un recalage, le pilote repart toujours de la première
   p.bounce_buffer_size_px = 0;           // sans tampon intermédiaire : après une écriture en flash, le recalage
                                          // remet vraiment l'image en place (avec tampon, elle restait décalée)
   p.psram_trans_align = 64;
@@ -146,21 +146,18 @@ bool ecranInit() {
   esp_lcd_rgb_panel_register_event_callbacks(panel, &cb, nullptr);
   esp_lcd_panel_reset(panel);
   esp_lcd_panel_init(panel);
-  void *a = nullptr, *b = nullptr;
-  if (esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &a, &b) != ESP_OK) return false;
-  ecranBuf[0] = (uint16_t*)a; ecranBuf[1] = (uint16_t*)b;
-  ecranBack = 1;
-  return true;
+  // On dessine dans une image cachée, recopiée dans l'image affichée juste après le retour en haut de l'écran
+  ecranBuf[0] = ecranBuf[1] = (uint16_t*)heap_caps_aligned_alloc(64, LCD_N * LCD_N * 2, MALLOC_CAP_SPIRAM);
+  ecranBack = 0;
+  return ecranBuf[0] != nullptr;
 }
 
-// Montre l'image qui vient d'être dessinée ; renvoie l'autre, pour dessiner la suivante
+// Montre l'image qui vient d'être dessinée ; on redessine ensuite dans la même image cachée
 uint16_t* ecranMontre() {
-  esp_lcd_panel_draw_bitmap(panel, 0, 0, LCD_N, LCD_N, ecranBuf[ecranBack]);
   xSemaphoreTake(vsync, 0);
-  xSemaphoreTake(vsync, pdMS_TO_TICKS(100));
-  esp_lcd_rgb_panel_restart(panel);      // chaque nouvelle image repart bien du haut
-  ecranBack ^= 1;
-  return ecranBuf[ecranBack];
+  xSemaphoreTake(vsync, pdMS_TO_TICKS(100));                       // attend le retour en haut de l'écran
+  esp_lcd_panel_draw_bitmap(panel, 0, 0, LCD_N, LCD_N, ecranBuf[0]);   // recopie, plus rapide que le balayage
+  return ecranBuf[0];
 }
 
 // Remet l'envoi de l'image à zéro, juste au début d'une image : corrige un glissement sans qu'on le voie.
