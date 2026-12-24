@@ -340,10 +340,13 @@ Img mBut, mBoum, mBalle124, mBalle84;      // images d'origine
 Img but, balle;                            // copies éclairées à la couleur de l'équipe
 uint16_t* duel = nullptr;                  // fond de la page du match, gardé prêt
 bool duelOk = false;
+uint16_t* propre = nullptr;                // page sans le réglage de luminosité : évite de tout redessiner
+bool propreOk = false;
 
 bool dessinInit() {
   px = ecranBuf[ecranBack];
   duel = (uint16_t*)ps_malloc(N480 * N480 * 2);
+  propre = (uint16_t*)ps_malloc(N480 * N480 * 2);
   for (Police* f : {&F220, &F150, &F124, &F74, &F56, &F46, &F34, &F26}) { policeCharge(*f); if (!f->pix) return false; }
   mBut = imageDe(IMG_but, sizeof(IMG_but));
   mBoum = imageDe(IMG_boum, sizeof(IMG_boum));
@@ -367,7 +370,9 @@ void drawLuminosite() {
 }
 
 void montre() {
-  if (millis() < lumJusque) drawLuminosite();
+  bool lum = millis() < lumJusque;
+  if (lum && !propreOk && propre) { memcpy(propre, px, N480 * N480 * 2); propreOk = true; }
+  if (lum) drawLuminosite();
   px = ecranMontre();
   lastDraw = millis();
 }
@@ -679,10 +684,17 @@ void updateView() {
   bool dessine = neuf || (view == V_LIVE && liveDirty);
   if (view == V_RANK && now < rankUpUntil) { dessine = dessine || now - lastDraw > 45; finie = false; }
   else if (anim && !finie && now - lastDraw > 45) { dessine = true; finie = t > anim; }
+  bool page = dessine;                                 // la page elle-même a changé
   static bool lum = false;                             // luminosité : redessine pendant le réglage, puis une fois pour l'effacer
   if (now < lumJusque ? now - lastDraw > 80 : lum) dessine = true;   // moins d'images pendant le réglage : la mémoire respire
   if (!dessine) return;
   lum = now < lumJusque;
+  if (!page && propreOk) {                             // seule la luminosité bouge : on repart de la page gardée
+    memcpy(px, propre, N480 * N480 * 2);
+    montre();
+    return;
+  }
+  propreOk = false;
   liveDirty = false;
   if (view == V_GOAL) drawGoal(neuf ? 0 : t);
   else if (view == V_END) drawEnd(t);
