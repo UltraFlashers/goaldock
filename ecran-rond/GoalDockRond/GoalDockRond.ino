@@ -22,7 +22,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.1.1"
+#define VERSION "1.1.2"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -160,6 +160,7 @@ void saveHist() {
   if (histN) p.putBytes("m", hist, histN * sizeof(Match));
   else p.remove("m");
   p.end();
+  ecranRecale();                                     // l'écriture en flash met l'image en retard : on la recale
 }
 
 void loadHist() {
@@ -279,6 +280,7 @@ void saveData() {
   }
   for (int i = 0; i < 4; i++) prefs.putBool(("p" + String(i)).c_str(), pShow[i]);
   prefs.end();
+  ecranRecale();                                     // l'écriture en flash met l'image en retard : on la recale
 }
 
 // ---------- Écussons ----------
@@ -352,6 +354,7 @@ bool dessinInit() {
   return duel && mBut.p && mBoum.p && mBalle124.p && mBalle84.p && but.p && balle.p;
 }
 
+unsigned long lumAEnregistrer = 0;         // luminosité réglée au doigt, à enregistrer à cet instant
 unsigned long lumJusque = 0;               // réglage de la luminosité affiché jusqu'à cet instant
 
 // Luminosité réglée au doigt : arc à droite qui se remplit, et sa valeur
@@ -677,7 +680,7 @@ void updateView() {
   if (view == V_RANK && now < rankUpUntil) { dessine = dessine || now - lastDraw > 45; finie = false; }
   else if (anim && !finie && now - lastDraw > 45) { dessine = true; finie = t > anim; }
   static bool lum = false;                             // luminosité : redessine pendant le réglage, puis une fois pour l'effacer
-  if (now < lumJusque ? now - lastDraw > 45 : lum) dessine = true;
+  if (now < lumJusque ? now - lastDraw > 80 : lum) dessine = true;   // moins d'images pendant le réglage : la mémoire respire
   if (!dessine) return;
   lum = now < lumJusque;
   liveDirty = false;
@@ -1083,7 +1086,7 @@ void doigt() {
     }
   } else if (pose && (e == 0 || millis() - vu > 150)) {
     pose = false;
-    if (vertical) { saveData(); pauseRot = millis() + 5000; return; }   // enregistré une seule fois, doigt levé
+    if (vertical) { lumAEnregistrer = millis() + 2500; pauseRot = millis() + 5000; return; }   // enregistrée plus tard, une seule fois
     if (view != V_RANK) return;
     pauseRot = millis() + 20000;                     // laisse le temps de lire
     pageSuivante(x1 - x0 > 45 ? -1 : 1);
@@ -1153,6 +1156,13 @@ void loop() {
   }
   doigt();
   updateView();
+  if (lumAEnregistrer && millis() > lumAEnregistrer && millis() > lumJusque + 300) {   // doigt levé et réglage effacé
+    lumAEnregistrer = 0;
+    prefs.begin("rlrank", false);
+    prefs.putInt("bright", d.bright);                  // seulement la luminosité, pas tous les réglages
+    prefs.end();
+    ecranRecale();
+  }
   static unsigned long recale = 0;                   // image fixe : recalée toutes les 2 secondes
   if (millis() - recale > 2000) { recale = millis(); ecranRecale(); }                                      // score, but, fin de match ou rang
   if (view == V_RANK && millis() > pauseRot && millis() - lastRot > (unsigned long)rotSec * 1000UL && millis() > rankUpUntil)
