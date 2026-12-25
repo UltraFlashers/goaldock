@@ -1,7 +1,6 @@
 // Moteur de dessin de l'écran rond : formes lissées, dégradés, lettres et images transparentes.
 // Tout est dessiné dans « px », une image de 480 x 480 points en 565.
 #pragma once
-#pragma GCC optimize("O2")              // vitesse plutôt que taille, pour tout le dessin
 #include <Arduino.h>
 #include <PNGdec.h>
 #include "images.h"
@@ -33,22 +32,16 @@ static Rgb mixe(Rgb a, Rgb b, float t) {
 
 // Fond : dégradé du centre (cx, cy) vers le bord ; t0 = part du rayon où il commence
 static void fond(Rgb c, Rgb bord, int cy = 240, float t0 = 0, int R = 240) {
-  static uint16_t lut[8][512];             // couleurs prêtes, une ligne par valeur de trame
-  for (int i = 0; i < 512; i++) {
-    Rgb v = mixe(c, bord, (sqrtf(i / 256.f) - t0) / (1 - t0));
-    for (int t = 0; t < 8; t++) lut[t][i] = c565(min(255, v.r + t), min(255, v.g + (t >> 1)), min(255, v.b + t));
-  }
+  static Rgb lut[512];
+  for (int i = 0; i < 512; i++) lut[i] = mixe(c, bord, (sqrtf(i / 256.f) - t0) / (1 - t0));
   uint32_t k = (256u << 16) / (uint32_t)(R * R);
   for (int y = 0; y < N480; y++) {
     int dy = y - cy;
     uint16_t* d = px + y * N480;
-    const uint16_t* l[4];
-    for (int i = 0; i < 4; i++) l[i] = lut[TRAME[y & 3][i] >> 1];
-    uint32_t q = (240 * 240 + dy * dy) * k;            // avance de point en point, sans multiplication
-    int32_t pas = -479 * (int32_t)k;
     for (int x = 0; x < N480; x++) {
-      d[x] = l[x & 3][min((uint32_t)511, q >> 16)];
-      q += pas; pas += 2 * k;
+      uint32_t q = (uint32_t)((x - 240) * (x - 240) + dy * dy);
+      Rgb v = lut[min((uint32_t)511, (q * k) >> 16)];
+      d[x] = tramee(x, y, v.r, v.g, v.b);
     }
   }
 }
@@ -82,7 +75,6 @@ static void arc(float a0, float a1, float r, float ep, Rgb c, int a = 255, int h
   float x0 = cosf(s0), y0 = sinf(s0), x1 = cosf(s1), y1 = sinf(s1);
   bool grand = a1 - a0 > 180;
   float R = r + e + halo + 1, in = r - e - halo - 1;
-  float loin = (e + max(halo, 1)) * (e + max(halo, 1));   // au-delà des bouts, rien à dessiner
   for (int y = max(0, (int)(240 - R)); y <= min(N480 - 1, (int)(240 + R)); y++) {
     float dy = y - 240.f;
     int w = (int)sqrtf(max(0.f, R * R - dy * dy)), v = in * in > dy * dy ? (int)sqrtf(in * in - dy * dy) - 1 : -1;
@@ -94,9 +86,7 @@ static void arc(float a0, float a1, float r, float ep, Rgb c, int a = 255, int h
       if (dans) d = fabsf(sqrtf(dx * dx + dy * dy) - r);
       else {                                       // distance au bout le plus proche
         float ax = dx - x0 * r, ay = dy - y0 * r, bx = dx - x1 * r, by = dy - y1 * r;
-        d = min(ax * ax + ay * ay, bx * bx + by * by);
-        if (d >= loin) continue;
-        d = sqrtf(d);
+        d = sqrtf(min(ax * ax + ay * ay, bx * bx + by * by));
       }
       d -= e;
       float k = constrain(.5f - d, 0.f, 1.f);
