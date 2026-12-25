@@ -301,13 +301,17 @@ int iconeNo = -1;
 // Image de la carte SD, ou vide
 Img imageSd(const String& fn) {
   Img i = {0, 0, nullptr};
-  File f = SD_MMC.open(fn, FILE_READ);
-  if (!f) return i;
-  uint32_t n = f.size();
-  uint8_t* b = n > 0 && n < 3000000 ? (uint8_t*)ps_malloc(n) : nullptr;
-  if (b && f.read(b, n) == n) i = imageDe(b, n);
-  free(b);
-  f.close();
+  for (int essai = 0; essai < 3 && !i.p; essai++) {    // une lecture ratée est retentée
+    if (essai) delay(20);
+    File f = SD_MMC.open(fn, FILE_READ);
+    if (!f) continue;
+    uint32_t n = f.size();
+    uint8_t* b = n > 0 && n < 3000000 ? (uint8_t*)ps_malloc(n) : nullptr;
+    if (b && f.read(b, n) == n) i = imageDe(b, n);
+    free(b);
+    f.close();
+  }
+  if (!i.p) Serial.println("Image illisible sur la carte SD : " + fn);
   return i;
 }
 

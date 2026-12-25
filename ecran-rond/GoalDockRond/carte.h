@@ -208,9 +208,13 @@ int tactileLit(int& x, int& y) {
 
 // ---------- Démarrage ----------
 bool sdInit() {                          // carte SD facultative, pour ses propres écussons
-  exSet(EX_SD_D3, true); delay(10);
   SD_MMC.setPins(PIN_CMD_CK, PIN_CMD_D, PIN_SD_D0);
-  return SD_MMC.begin("/sdcard", true);
+  for (int khz : {20000, 20000, 10000}) {   // vitesse normale plutôt que maximale, et plusieurs essais
+    exSet(EX_SD_D3, true); delay(50);
+    if (SD_MMC.begin("/sdcard", true, false, khz)) { Serial.printf("Carte SD lue à %d MHz\n", khz / 1000); return true; }
+  }
+  Serial.println("Carte SD absente ou illisible");
+  return false;
 }
 
 bool carteInit() {
