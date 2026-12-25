@@ -152,11 +152,21 @@ bool ecranInit() {
   return ecranBuf[0] != nullptr;
 }
 
-// Montre l'image qui vient d'être dessinée ; on redessine ensuite dans la même image cachée
-uint16_t* ecranMontre() {
+// Montre les lignes y0 à y1 de l'image qui vient d'être dessinée ; on redessine ensuite dans la même image cachée.
+// La recopie se fait par bandes, chacune juste après que l'écran l'a lue : l'écran et la recopie ne se gênent
+// jamais au même endroit, et la mémoire n'est pas accaparée (sinon de petites lignes apparaissent en haut).
+uint16_t* ecranMontre(int y0 = 0, int y1 = LCD_N) {
+  const int BANDE = 16, LIGNE_US = 69;                             // une ligne : 548 points à 8 MHz
   xSemaphoreTake(vsync, 0);
   xSemaphoreTake(vsync, pdMS_TO_TICKS(100));                       // attend le retour en haut de l'écran
-  esp_lcd_panel_draw_bitmap(panel, 0, 0, LCD_N, LCD_N, ecranBuf[0]);   // recopie, plus rapide que le balayage
+  uint32_t t0 = micros();
+  for (int y = y0; y < y1; y += BANDE) {
+    int fin = min(y + BANDE, y1);
+    int32_t reste = (20 + fin + 8) * LIGNE_US - (int32_t)(micros() - t0);   // 20 lignes de marge en haut, 8 de sécurité
+    if (reste > 1500) delay(reste / 1000);
+    while ((int32_t)(micros() - t0) < (20 + fin + 8) * LIGNE_US) {}
+    esp_lcd_panel_draw_bitmap(panel, 0, y, LCD_N, fin, ecranBuf[0] + y * LCD_N);
+  }
   return ecranBuf[0];
 }
 
@@ -208,13 +218,9 @@ int tactileLit(int& x, int& y) {
 
 // ---------- Démarrage ----------
 bool sdInit() {                          // carte SD facultative, pour ses propres écussons
+  exSet(EX_SD_D3, true); delay(10);
   SD_MMC.setPins(PIN_CMD_CK, PIN_CMD_D, PIN_SD_D0);
-  for (int khz : {20000, 20000, 10000}) {   // vitesse normale plutôt que maximale, et plusieurs essais
-    exSet(EX_SD_D3, true); delay(50);
-    if (SD_MMC.begin("/sdcard", true, false, khz)) { Serial.printf("Carte SD lue à %d MHz\n", khz / 1000); return true; }
-  }
-  Serial.println("Carte SD absente ou illisible");
-  return false;
+  return SD_MMC.begin("/sdcard", true);
 }
 
 bool carteInit() {

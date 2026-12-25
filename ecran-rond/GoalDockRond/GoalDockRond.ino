@@ -301,17 +301,13 @@ int iconeNo = -1;
 // Image de la carte SD, ou vide
 Img imageSd(const String& fn) {
   Img i = {0, 0, nullptr};
-  for (int essai = 0; essai < 3 && !i.p; essai++) {    // une lecture ratée est retentée
-    if (essai) delay(20);
-    File f = SD_MMC.open(fn, FILE_READ);
-    if (!f) continue;
-    uint32_t n = f.size();
-    uint8_t* b = n > 0 && n < 3000000 ? (uint8_t*)ps_malloc(n) : nullptr;
-    if (b && f.read(b, n) == n) i = imageDe(b, n);
-    free(b);
-    f.close();
-  }
-  if (!i.p) Serial.println("Image illisible sur la carte SD : " + fn);
+  File f = SD_MMC.open(fn, FILE_READ);
+  if (!f) return i;
+  uint32_t n = f.size();
+  uint8_t* b = n > 0 && n < 3000000 ? (uint8_t*)ps_malloc(n) : nullptr;
+  if (b && f.read(b, n) == n) i = imageDe(b, n);
+  free(b);
+  f.close();
   return i;
 }
 
@@ -373,11 +369,11 @@ void drawLuminosite() {
   texte(F34, String(d.bright) + " %", 306, 252, BLANC);
 }
 
-void montre() {
+void montre(int y0 = 0, int y1 = N480) {      // y0 à y1 : lignes qui ont changé
   bool lum = millis() < lumJusque;
   if (lum && !propreOk && propre) { memcpy(propre, px, N480 * N480 * 2); propreOk = true; }
   if (lum) drawLuminosite();
-  px = ecranMontre();
+  px = ecranMontre(y0, y1);
   lastDraw = millis();
 }
 
@@ -588,10 +584,17 @@ void prepareDuel() {                                   // deux moitiés en biais
   duelOk = true;
 }
 
-void drawLive() {
+void drawLive(bool complet) {                          // complet : tout redessiner, sinon seulement le chrono s'il suffit
+  static int vuB = -1, vuO = -1, vuMoi = -2;
+  static String vuCt;
+  static uint16_t vuF = 0;
+  const int Y0 = 384, Y1 = 452;                        // lignes du cadre du chrono
+  if (!duelOk || scB != vuB || scO != vuO || myTeam != vuMoi) complet = true;
+  vuB = scB; vuO = scO; vuMoi = myTeam;
   if (!duelOk) prepareDuel();
-  memcpy(px, duel, N480 * N480 * 2);
-  for (int t = 0; t < 2; t++) {
+  if (complet) memcpy(px, duel, N480 * N480 * 2);
+  else memcpy(px + Y0 * N480, duel + Y0 * N480, (Y1 - Y0) * N480 * 2);
+  for (int t = 0; complet && t < 2; t++) {
     int sc = constrain(t ? scO : scB, 0, 99), x = t ? 362 : 118, y = t ? 322 : 262;
     Rgb c = encre(team[t]);
     if (sc > 9) texte(F150, String(sc), x, y - 18, c);
@@ -601,10 +604,13 @@ void drawLive() {
   String ct = clockText();
   bool fin = !overtime && gameT <= 30;                 // 30 dernières secondes en rouge, prolongation en jaune
   Rgb f = overtime ? JAUNE : fin ? Rgb{214, 24, 48} : Rgb{7, 15, 39};
+  bool pareil = ct == vuCt && c565(f.r, f.g, f.b) == vuF;
+  vuCt = ct; vuF = c565(f.r, f.g, f.b);
   int w = largeur(F56, ct) + 52;
-  boite(240 - w / 2, 384, w, 68, 14, f);
+  boite(240 - w / 2, Y0, w, Y1 - Y0, 14, f);
   texte(F56, ct, 240, 438, encre(f));
-  montre();
+  if (complet) montre();
+  else if (!pareil) montre(Y0, Y1);                    // rien de nouveau : l'écran n'est pas touché
 }
 
 void drawGoal(unsigned long t) {
@@ -698,12 +704,13 @@ void updateView() {
     montre();
     return;
   }
+  bool complet = neuf || propreOk || now < lumJusque;  // page nouvelle, ou réglage de luminosité encore à l'image
   propreOk = false;
   liveDirty = false;
   if (view == V_GOAL) drawGoal(neuf ? 0 : t);
   else if (view == V_END) drawEnd(t);
   else if (view == V_POP) drawPop(neuf ? 0 : t);
-  else if (view == V_LIVE) drawLive();
+  else if (view == V_LIVE) drawLive(complet);
   else drawScreen(t);
 }
 
