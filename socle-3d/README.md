@@ -1,5 +1,7 @@
 # Le socle
 
+> Tu as l'écran **rond** ? Prends plutôt [son socle](rond/).
+
 ![Le socle](../docs/images/socle.png)
 
 Pied de 104 mm, colonne torsadée, anneau LED, et berceau incliné de 22° pour une voiture miniature d'environ 160 mm (le bloc bleu de l'image).
