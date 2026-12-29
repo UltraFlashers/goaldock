@@ -131,8 +131,9 @@ bool ecranInit() {
   p.timings.hsync_pulse_width = 8; p.timings.hsync_back_porch = 10; p.timings.hsync_front_porch = 50;
   p.timings.vsync_pulse_width = 2; p.timings.vsync_back_porch = 18; p.timings.vsync_front_porch = 8;
   p.data_width = 16; p.bits_per_pixel = 16;
-  p.num_fbs = 2;                         // on dessine dans l'image cachée, puis on échange
-  p.bounce_buffer_size_px = 20 * LCD_N;   // tampon en mémoire rapide : l'image ne manque jamais de données
+  p.num_fbs = 1;                         // une seule image affichée : après un recalage, le pilote repart toujours de la première
+  p.bounce_buffer_size_px = 0;           // sans tampon intermédiaire : après une écriture en flash, le recalage
+                                         // remet vraiment l'image en place (avec tampon, elle restait décalée)
   p.psram_trans_align = 64;
   p.hsync_gpio_num = 38; p.vsync_gpio_num = 39; p.de_gpio_num = 40; p.pclk_gpio_num = 41; p.disp_gpio_num = -1;
   const int D[16] = {5, 45, 48, 47, 21, 14, 13, 12, 11, 10, 9, 46, 3, 8, 18, 17};   // B0-4, G0-5, R0-4
@@ -145,28 +146,36 @@ bool ecranInit() {
   esp_lcd_rgb_panel_register_event_callbacks(panel, &cb, nullptr);
   esp_lcd_panel_reset(panel);
   esp_lcd_panel_init(panel);
-  void *a = nullptr, *b = nullptr;
-  if (esp_lcd_rgb_panel_get_frame_buffer(panel, 2, &a, &b) != ESP_OK) return false;
-  ecranBuf[0] = (uint16_t*)a; ecranBuf[1] = (uint16_t*)b;
-  ecranBack = 1;
-  return true;
+  // On dessine dans une image cachée, recopiée dans l'image affichée juste après le retour en haut de l'écran
+  ecranBuf[0] = ecranBuf[1] = (uint16_t*)heap_caps_aligned_alloc(64, LCD_N * LCD_N * 2, MALLOC_CAP_SPIRAM);
+  ecranBack = 0;
+  return ecranBuf[0] != nullptr;
 }
 
-// Montre l'image qui vient d'être dessinée ; renvoie l'autre, pour dessiner la suivante
-uint16_t* ecranMontre() {
-  esp_lcd_panel_draw_bitmap(panel, 0, 0, LCD_N, LCD_N, ecranBuf[ecranBack]);
+// Montre les lignes y0 à y1 de l'image qui vient d'être dessinée ; on redessine ensuite dans la même image cachée.
+// La recopie se fait par bandes, chacune juste après que l'écran l'a lue : l'écran et la recopie ne se gênent
+// jamais au même endroit, et la mémoire n'est pas accaparée (sinon de petites lignes apparaissent en haut).
+uint16_t* ecranMontre(int y0 = 0, int y1 = LCD_N) {
+  const int BANDE = 16, LIGNE_US = 69;                             // une ligne : 548 points à 8 MHz
   xSemaphoreTake(vsync, 0);
-  xSemaphoreTake(vsync, pdMS_TO_TICKS(100));
-  esp_lcd_rgb_panel_restart(panel);      // chaque nouvelle image repart bien du haut
-  ecranBack ^= 1;
-  return ecranBuf[ecranBack];
+  xSemaphoreTake(vsync, pdMS_TO_TICKS(100));                       // attend le retour en haut de l'écran
+  uint32_t t0 = micros();
+  for (int y = y0; y < y1; y += BANDE) {
+    int fin = min(y + BANDE, y1);
+    int32_t reste = (20 + fin + 8) * LIGNE_US - (int32_t)(micros() - t0);   // 20 lignes de marge en haut, 8 de sécurité
+    if (reste > 1500) delay(reste / 1000);
+    while ((int32_t)(micros() - t0) < (20 + fin + 8) * LIGNE_US) {}
+    esp_lcd_panel_draw_bitmap(panel, 0, y, LCD_N, fin, ecranBuf[0] + y * LCD_N);
+  }
+  return ecranBuf[0];
 }
 
 // Remet l'envoi de l'image à zéro, juste au début d'une image : corrige un glissement sans qu'on le voie.
 // Avec le Wi-Fi, la mémoire peut prendre un instant de retard et l'image se décaler pour de bon.
 void ecranRecale() {
-  xSemaphoreTake(vsync, 0);
-  if (xSemaphoreTake(vsync, pdMS_TO_TICKS(100)) == pdTRUE) esp_lcd_rgb_panel_restart(panel);
+  esp_err_t e = esp_lcd_rgb_panel_restart(panel);   // fait au prochain retour d'image, par le pilote
+  static bool dit = false;
+  if (e != ESP_OK && !dit) { dit = true; Serial.printf("Recalage de l'écran impossible : %s\n", esp_err_to_name(e)); }
 }
 
 void ecranLumiere(int pc) { ledcWrite(PIN_BL, constrain(pc, 0, 100) * 1023 / 100); }
