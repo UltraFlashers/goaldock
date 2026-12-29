@@ -22,7 +22,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.1.1"
+#define VERSION "1.1.2"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -160,6 +160,7 @@ void saveHist() {
   if (histN) p.putBytes("m", hist, histN * sizeof(Match));
   else p.remove("m");
   p.end();
+  ecranRecale();                                     // l'écriture en flash met l'image en retard : on la recale
 }
 
 void loadHist() {
@@ -279,6 +280,7 @@ void saveData() {
   }
   for (int i = 0; i < 4; i++) prefs.putBool(("p" + String(i)).c_str(), pShow[i]);
   prefs.end();
+  ecranRecale();                                     // l'écriture en flash met l'image en retard : on la recale
 }
 
 // ---------- Écussons ----------
@@ -338,10 +340,13 @@ Img mBut, mBoum, mBalle124, mBalle84;      // images d'origine
 Img but, balle;                            // copies éclairées à la couleur de l'équipe
 uint16_t* duel = nullptr;                  // fond de la page du match, gardé prêt
 bool duelOk = false;
+uint16_t* propre = nullptr;                // page sans le réglage de luminosité : évite de tout redessiner
+bool propreOk = false;
 
 bool dessinInit() {
   px = ecranBuf[ecranBack];
   duel = (uint16_t*)ps_malloc(N480 * N480 * 2);
+  propre = (uint16_t*)ps_malloc(N480 * N480 * 2);
   for (Police* f : {&F220, &F150, &F124, &F74, &F56, &F46, &F34, &F26}) { policeCharge(*f); if (!f->pix) return false; }
   mBut = imageDe(IMG_but, sizeof(IMG_but));
   mBoum = imageDe(IMG_boum, sizeof(IMG_boum));
@@ -352,6 +357,7 @@ bool dessinInit() {
   return duel && mBut.p && mBoum.p && mBalle124.p && mBalle84.p && but.p && balle.p;
 }
 
+unsigned long lumAEnregistrer = 0;         // luminosité réglée au doigt, à enregistrer à cet instant
 unsigned long lumJusque = 0;               // réglage de la luminosité affiché jusqu'à cet instant
 
 // Luminosité réglée au doigt : arc à droite qui se remplit, et sa valeur
@@ -363,9 +369,11 @@ void drawLuminosite() {
   texte(F34, String(d.bright) + " %", 306, 252, BLANC);
 }
 
-void montre() {
-  if (millis() < lumJusque) drawLuminosite();
-  px = ecranMontre();
+void montre(int y0 = 0, int y1 = N480) {      // y0 à y1 : lignes qui ont changé
+  bool lum = millis() < lumJusque;
+  if (lum && !propreOk && propre) { memcpy(propre, px, N480 * N480 * 2); propreOk = true; }
+  if (lum) drawLuminosite();
+  px = ecranMontre(y0, y1);
   lastDraw = millis();
 }
 
@@ -576,10 +584,17 @@ void prepareDuel() {                                   // deux moitiés en biais
   duelOk = true;
 }
 
-void drawLive() {
+void drawLive(bool complet) {                          // complet : tout redessiner, sinon seulement le chrono s'il suffit
+  static int vuB = -1, vuO = -1, vuMoi = -2;
+  static String vuCt;
+  static uint16_t vuF = 0;
+  const int Y0 = 384, Y1 = 452;                        // lignes du cadre du chrono
+  if (!duelOk || scB != vuB || scO != vuO || myTeam != vuMoi) complet = true;
+  vuB = scB; vuO = scO; vuMoi = myTeam;
   if (!duelOk) prepareDuel();
-  memcpy(px, duel, N480 * N480 * 2);
-  for (int t = 0; t < 2; t++) {
+  if (complet) memcpy(px, duel, N480 * N480 * 2);
+  else memcpy(px + Y0 * N480, duel + Y0 * N480, (Y1 - Y0) * N480 * 2);
+  for (int t = 0; complet && t < 2; t++) {
     int sc = constrain(t ? scO : scB, 0, 99), x = t ? 362 : 118, y = t ? 322 : 262;
     Rgb c = encre(team[t]);
     if (sc > 9) texte(F150, String(sc), x, y - 18, c);
@@ -589,10 +604,13 @@ void drawLive() {
   String ct = clockText();
   bool fin = !overtime && gameT <= 30;                 // 30 dernières secondes en rouge, prolongation en jaune
   Rgb f = overtime ? JAUNE : fin ? Rgb{214, 24, 48} : Rgb{7, 15, 39};
+  bool pareil = ct == vuCt && c565(f.r, f.g, f.b) == vuF;
+  vuCt = ct; vuF = c565(f.r, f.g, f.b);
   int w = largeur(F56, ct) + 52;
-  boite(240 - w / 2, 384, w, 68, 14, f);
+  boite(240 - w / 2, Y0, w, Y1 - Y0, 14, f);
   texte(F56, ct, 240, 438, encre(f));
-  montre();
+  if (complet) montre();
+  else if (!pareil) montre(Y0, Y1);                    // rien de nouveau : l'écran n'est pas touché
 }
 
 void drawGoal(unsigned long t) {
@@ -676,15 +694,23 @@ void updateView() {
   bool dessine = neuf || (view == V_LIVE && liveDirty);
   if (view == V_RANK && now < rankUpUntil) { dessine = dessine || now - lastDraw > 45; finie = false; }
   else if (anim && !finie && now - lastDraw > 45) { dessine = true; finie = t > anim; }
+  bool page = dessine;                                 // la page elle-même a changé
   static bool lum = false;                             // luminosité : redessine pendant le réglage, puis une fois pour l'effacer
-  if (now < lumJusque ? now - lastDraw > 45 : lum) dessine = true;
+  if (now < lumJusque ? now - lastDraw > 80 : lum) dessine = true;   // moins d'images pendant le réglage : la mémoire respire
   if (!dessine) return;
   lum = now < lumJusque;
+  if (!page && propreOk) {                             // seule la luminosité bouge : on repart de la page gardée
+    memcpy(px, propre, N480 * N480 * 2);
+    montre();
+    return;
+  }
+  bool complet = neuf || propreOk || now < lumJusque;  // page nouvelle, ou réglage de luminosité encore à l'image
+  propreOk = false;
   liveDirty = false;
   if (view == V_GOAL) drawGoal(neuf ? 0 : t);
   else if (view == V_END) drawEnd(t);
   else if (view == V_POP) drawPop(neuf ? 0 : t);
-  else if (view == V_LIVE) drawLive();
+  else if (view == V_LIVE) drawLive(complet);
   else drawScreen(t);
 }
 
@@ -1083,7 +1109,7 @@ void doigt() {
     }
   } else if (pose && (e == 0 || millis() - vu > 150)) {
     pose = false;
-    if (vertical) { saveData(); pauseRot = millis() + 5000; return; }   // enregistré une seule fois, doigt levé
+    if (vertical) { lumAEnregistrer = millis() + 2500; pauseRot = millis() + 5000; return; }   // enregistrée plus tard, une seule fois
     if (view != V_RANK) return;
     pauseRot = millis() + 20000;                     // laisse le temps de lire
     pageSuivante(x1 - x0 > 45 ? -1 : 1);
@@ -1153,6 +1179,13 @@ void loop() {
   }
   doigt();
   updateView();
+  if (lumAEnregistrer && millis() > lumAEnregistrer && millis() > lumJusque + 300) {   // doigt levé et réglage effacé
+    lumAEnregistrer = 0;
+    prefs.begin("rlrank", false);
+    prefs.putInt("bright", d.bright);                  // seulement la luminosité, pas tous les réglages
+    prefs.end();
+    ecranRecale();
+  }
   static unsigned long recale = 0;                   // image fixe : recalée toutes les 2 secondes
   if (millis() - recale > 2000) { recale = millis(); ecranRecale(); }                                      // score, but, fin de match ou rang
   if (view == V_RANK && millis() > pauseRot && millis() - lastRot > (unsigned long)rotSec * 1000UL && millis() > rankUpUntil)
