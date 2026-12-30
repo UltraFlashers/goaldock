@@ -56,7 +56,7 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 1. Télécharge **goaldock-rond.bin** dans la [dernière version](https://github.com/UltraFlashers/goaldock/releases/latest).
 2. Ouvre `http://rocket.local`, page **Réglages**, puis **Choisir le fichier**.
 3. **Touche l'écran** pour accepter. Glisse le doigt pour refuser.
-4. Attends que l'écran redémarre, environ une minute. L'image peut trembler un peu pendant l'installation.
+4. Attends que l'écran redémarre, environ une minute. Pendant l'installation, il s'éteint une dizaine de secondes : c'est normal, ne le débranche pas. Les LED montrent l'avancement.
 
 - Si l'envoi est coupé, l'écran garde sa version. Si la nouvelle version plante au démarrage, il reprend l'ancienne tout seul.
 - Avec l'IDE Arduino : **Croquis > Exporter les binaires compilés**, puis choisis `GoalDockRond.ino.bin` (pas celui avec `merged` ou `bootloader`).

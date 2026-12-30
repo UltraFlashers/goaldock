@@ -184,7 +184,7 @@ async function maj(f){
     dit("Version "+m[1]+" : touche l'écran GoalDock pour accepter.");
     for(let e;(e=await ask('/maj/etat',k))!='ok';await pause(700))if(e!='attend')throw Error("La mise à jour n'a pas été acceptée sur l'écran.");
     await new Promise((ok,ko)=>{const x=new XMLHttpRequest();x.open('POST','/maj');x.setRequestHeader('X-GoalDock',k);x.setRequestHeader('Content-Type','application/octet-stream');
-      x.upload.onprogress=e=>dit(e.loaded<e.total?'Envoi : '+Math.round(100*e.loaded/e.total)+' %':"Installation… Ne débranche pas l'écran.");
+      x.upload.onprogress=e=>dit(e.loaded<e.total?'Envoi : '+Math.round(100*e.loaded/e.total)+' %':"Installation… L'écran s'éteint quelques secondes, ne le débranche pas.");
       x.onload=()=>x.status==200?ok():ko(Error(x.responseText));x.onerror=()=>ko(Error("L'envoi a été coupé. L'écran garde sa version actuelle. Réessaie."));x.send(b);});
     dit("L'écran redémarre…");
     let c=null;const t0=Date.now();
