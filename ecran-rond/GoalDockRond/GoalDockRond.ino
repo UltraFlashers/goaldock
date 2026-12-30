@@ -24,7 +24,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.2.0"
+#define VERSION "1.2.1"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -719,6 +719,7 @@ void updateView() {
 // ---------- LED ----------
 // Elles suivent la page affichée : but, fin de match, action, match en cours ou rang
 Adafruit_NeoPixel leds(LED_NB, PIN_LED, NEO_GRB + NEO_KHZ800);
+bool demarre = true;                       // jusqu'à la fin de setup()
 
 void updateLeds() {
   static unsigned long last = 0;
@@ -730,10 +731,16 @@ void updateLeds() {
   static uint32_t c[max(1, LED_NB)];
   auto teinte = [](Rgb v, float k) { return Adafruit_NeoPixel::Color(v.r * k, v.g * k, v.b * k); };
   auto toutes = [&](uint32_t v) { for (int i = 0; i < n; i++) c[i] = v; };
-  float lente = .35f + .65f * (.5f + .5f * sinf(now / 900.f)), vive = .15f + .85f * (.5f + .5f * sinf(now / 160.f));
+  float lente = .6f + .4f * (.5f + .5f * sinf(now / 900.f)), vive = .15f + .85f * (.5f + .5f * sinf(now / 160.f));
   unsigned long t = now - viewT0;
 
-  if (setupMode) toutes(teinte(TEAM_DEF[1], lente));          // réglage du Wi-Fi : orange
+  if (demarre) {                                              // démarrage : une traînée bleue et une orange qui tournent
+    int tete = (now / 60) % n;
+    for (int i = 0; i < n; i++) {
+      int recul = (tete - i + n) % n, moitie = max(1, (n + 1) / 2);
+      c[i] = teinte(TEAM_DEF[recul >= moitie], 1.f - .75f * (recul % moitie) / moitie);
+    }
+  } else if (setupMode) toutes(teinte(TEAM_DEF[1], lente));   // réglage du Wi-Fi : orange
   else if (view == V_GOAL || view == V_END) {
     Rgb v = view == V_GOAL ? team[goalTeam] : endWin ? VERT : ROUGE;
     if (view == V_GOAL ? goalMine : endWin) {                 // mon but, victoire : éclairs et deux points qui tournent
@@ -758,6 +765,11 @@ void updateLeds() {
   if (ma > LED_MA) k *= LED_MA / ma;
   for (int i = 0; i < n; i++) leds.setPixelColor(i, (c[i] >> 16 & 255) * k, (c[i] >> 8 & 255) * k, (c[i] & 255) * k);
   leds.show();
+}
+
+void attends(unsigned long ms) {           // comme delay(), en gardant les LED animées
+  unsigned long t0 = millis();
+  do { updateLeds(); delay(5); } while (millis() - t0 < ms);
 }
 
 void redemarre() {                         // rend d'abord la broche BOOT, pour ne pas gêner le démarrage
@@ -1055,7 +1067,7 @@ bool tryWifi(const String& ssid, const String& pass) {
   WiFi.mode(WIFI_STA);
   WiFi.begin(ssid.c_str(), pass.c_str());
   unsigned long t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) delay(250);
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) attends(250);
   return WiFi.status() == WL_CONNECTED;
 }
 
@@ -1170,13 +1182,14 @@ void doigt() {
 // ---------- Démarrage et boucle ----------
 void setup() {
   Serial.begin(115200);
-  if (LED_NB) { leds.begin(); leds.clear(); leds.show(); }   // éteintes pendant le démarrage
+  if (LED_NB) { leds.begin(); leds.clear(); leds.show(); }   // efface d'abord un ancien affichage
   bool ok = carteInit();
   if (!ok || !dessinInit()) {
     Serial.println("Écran non démarré : PSRAM réglée sur OPI PSRAM ?");
     while (true) delay(1000);
   }
   loadData();
+  updateLeds();                                // les LED s'allument dès maintenant
   loadHist();                                  // matchs enregistrés
   drawBoot("Connexion au Wi-Fi…");
   applyBrightness();
@@ -1185,7 +1198,7 @@ void setup() {
   unsigned long t0 = millis();
   if (mBoot.p) drawBootSd("");
   startWifi();
-  if (mBoot.p && millis() - t0 < 3000) delay(3000 - (millis() - t0));
+  if (mBoot.p && millis() - t0 < 3000) attends(3000 - (millis() - t0));
 
   for (const char* u : {"/", "/stats", "/rangs", "/reglages"}) server.on(u, handlePage);
   server.on("/wifi", HTTP_GET, handlePage);
@@ -1207,13 +1220,14 @@ void setup() {
   server.begin();
 
   if (!setupMode) {                            // adresses du site
-    delay(1500);
+    attends(1500);
     if (mBoot.p) drawBootSd(adresse() + "  " + WiFi.localIP().toString());
     else drawBoot(adresse(), WiFi.localIP().toString());
-    delay(4000);
+    attends(4000);
   }
   free(mBoot.p);
   mBoot.p = nullptr;
+  demarre = false;
   viewT0 = millis();
   viewRedraw = true;
 }
