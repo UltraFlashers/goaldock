@@ -49,6 +49,18 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 - Les **points** en bas montrent la page affichée parmi toutes les pages.
 - Pendant un match, l'écran passe tout seul au score.
 
+## Mettre à jour par Wi-Fi
+
+À partir de la version **1.3.0**, plus besoin de câble. La première fois, installe cette version par USB : tes rangs, tes matchs et ton Wi-Fi sont gardés.
+
+1. Télécharge **goaldock-rond.bin** dans la [dernière version](https://github.com/UltraFlashers/goaldock/releases/latest).
+2. Ouvre `http://rocket.local`, page **Réglages**, puis **Choisir le fichier**.
+3. **Touche l'écran** pour accepter. Glisse le doigt pour refuser.
+4. Attends que l'écran redémarre, environ une minute. L'image peut trembler un peu pendant l'installation.
+
+- Si l'envoi est coupé, l'écran garde sa version. Si la nouvelle version plante au démarrage, il reprend l'ancienne tout seul.
+- Avec l'IDE Arduino : **Croquis > Exporter les binaires compilés**, puis choisis `GoalDockRond.ino.bin` (pas celui avec `merged` ou `bootloader`).
+
 ## Changer de Wi-Fi
 
 - **L'écran est encore connecté** : `http://rocket.local`, page **Réglages**, puis **Changer de réseau**.

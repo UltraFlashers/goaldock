@@ -15,6 +15,14 @@ Toutes les adresses partent de `http://rocket.local` (avec deux écrans allumés
 | `POST /histdel?ts=…` | Supprime un match |
 | `POST /histclear` | Efface tous les matchs |
 
+Mise à jour de l'écran rond, avec l'en-tête `X-GoalDock` :
+
+| Adresse | Effet |
+|---|---|
+| `POST /maj/demande?v=1.3.0` | Demande l'accord au doigt (en-tête : `1`) ; renvoie une clé, valable 60 secondes |
+| `GET /maj/etat` | `attend`, `ok` ou `non` (en-tête : la clé) |
+| `POST /maj` | Envoie `goaldock-rond.bin` en `application/octet-stream` (en-tête : la clé), dans les 30 secondes après l'accord |
+
 Évènements envoyés par RL Bridge, pratiques pour tester :
 
 ```

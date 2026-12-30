@@ -6,7 +6,7 @@ import http.server, json, random, sys, time, urllib.parse
 import build
 random.seed(7)
 DIRECT, T0 = "--direct" in sys.argv, time.time()
-cfg = dict(pseudo="Joueur", show=[1, 1, 1, 0, 0, 0, 0, 0], page=[1, 1, 1, 1], rot=8, bright=80, ledb=60, ip="192.168.1.42", sd=False, wifi="Maison", setup=False, ver="1.0.0", rssi=-54, up=8040)
+cfg = dict(pseudo="Joueur", show=[1, 1, 1, 0, 0, 0, 0, 0], page=[1, 1, 1, 1], rot=8, bright=80, ledb=60, ip="192.168.1.42", sd=False, wifi="Maison", setup=False, maj=True, ver="1.0.0", rssi=-54, up=8040)
 MODES = ["1v1 Duel", "2v2 Doubles", "3v3 Standard", "Hoops", "Rumble", "Dropshot", "Snow Day", "Heatseeker"]
 ranks = [dict(m=i, mode=MODES[i], r=r, tier=t, div=d, mmr=m) for i, (r, t, d, m) in enumerate([(3, 2, 3, 724), (4, 2, 2, 936), (3, 2, 3, 749), (2, 3, 4, 629), (0, 1, 1, 0), (2, 2, 4, 543), (0, 1, 1, 0), (0, 1, 1, 0)])]
 hist, rev, now = [], 1, int(time.time())
@@ -17,6 +17,7 @@ for i in range(46):
     hist.append(dict(ts=ts, d=time.strftime("%d/%m %H:%M", time.localtime(ts)), m=random.choice([0, 1, 1, 1, 2, 2, 3]), u=u, t=t, w=int(u > t), ot=int(abs(u - t) == 1 and random.random() < .3), rk=int(random.random() < .8), g=min(u, random.randint(0, 3)), a=random.randint(0, 2), sv=random.randint(0, 4), org=random.randint(0, 1)))
 
 class H(http.server.BaseHTTPRequestHandler):
+    maj = 0
     def out(s, b, t="application/json"):
         s.send_response(200); s.send_header("Content-Type", t); s.end_headers(); s.wfile.write(b if isinstance(b, bytes) else json.dumps(b).encode())
     def log_message(s, *a): pass
@@ -40,6 +41,7 @@ class H(http.server.BaseHTTPRequestHandler):
             if q["what"] == "mmr": r["mmr"] = max(0, r["mmr"] + int(q["v"]))
             else: r["div"] = min(4, max(1, r["div"] + int(q["v"])))
             return s.out(r)
+        if p == "/maj/etat": return s.out(b"ok" if time.time() - H.maj > 3 else b"attend", "text/plain")   # accepté après 3 s
         if p == "/save":
             for k, v in q.items():
                 if k in ("pseudo",): cfg[k] = v
@@ -52,6 +54,11 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(s):
         global hist, rev
         u = urllib.parse.urlsplit(s.path); q = dict(urllib.parse.parse_qsl(u.query)); rev += 1
+        if u.path == "/maj/demande": H.maj = time.time(); return s.out(b"cle", "text/plain")
+        if u.path == "/maj":
+            b = s.rfile.read(int(s.headers["Content-Length"])); i = b.find(b"GoalDockRond-version:") + 21
+            cfg["ver"] = b[i:b.index(b";", i)].decode()
+            return s.out(b"ok", "text/plain")
         hist = [] if u.path == "/histclear" else [m for m in hist if str(m["ts"]) != q.get("ts")]
         s.out(b"ok", "text/plain")
 
