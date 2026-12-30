@@ -160,13 +160,41 @@ function loadSet(){get('/config').then(c=>{C=c;
   <fieldset><legend>Pages de l'écran</legend><div class="grid2">${['Statistiques 1v1','Statistiques 2v2','Statistiques 3v3','5 derniers matchs'].map((t,i)=>`<label class="chk"><input type="checkbox" data-k="p${i}"${c.page[i]?' checked':''}>${t}</label>`).join('')}</div>
   <p class="sub">Les rangs à afficher se choisissent dans la page Rangs.</p>
   <label class="f" style="margin-top:1rem">Changer de page toutes les <output>${c.rot}</output> secondes<input type="range" data-k="rot" min="2" max="60" value="${Math.min(c.rot,60)}"></label></fieldset>
-  <fieldset><legend>Luminosité</legend><label class="f">Écran, <output>${c.bright}</output> %<input type="range" data-k="bright" min="5" max="100" value="${c.bright}"></label>${c.led===false?'':`<label class="f">LED, <output>${c.ledb}</output> %<input type="range" data-k="ledb" min="0" max="100" value="${c.ledb}"></label>`}</fieldset>
+  <fieldset><legend>Luminosité</legend><label class="f">Écran, <output>${c.bright}</output> %<input type="range" data-k="bright" min="5" max="100" value="${c.bright}"></label>${c.led===false?'':`<label class="f">LED, <output>${c.ledb}</output> %<input type="range" data-k="ledb" min="0" max="100" value="${c.ledb}"></label>`}</fieldset>${c.maj?`
+  <fieldset><legend>Mise à jour</legend><p class="sub">Choisis le fichier <b>goaldock-rond.bin</b>, puis touche l'écran pour accepter.</p>
+  <div class="acts"><label class="btn file maj">Choisir le fichier<input type="file" id="maj" accept=".bin"></label></div><p id="majm" role="status"></p></fieldset>`:''}
   <fieldset><legend>À propos</legend><dl><dt>Version</dt><dd>${esc(c.ver)}</dd><dt>Adresse</dt><dd>${esc(c.ip)}</dd><dt>Wi-Fi</dt><dd>${esc(c.wifi)}, signal ${c.rssi} dBm. <a href="/wifi" data-go>Changer de réseau</a></dd><dt>Carte SD</dt><dd>${c.sd?'détectée':'absente, les écussons dessinés sont utilisés'}</dd><dt>Allumé depuis</dt><dd>${Math.floor(c.up/3600)} h ${Math.floor(c.up/60)%60} min</dd></dl></fieldset>`;}).catch(fail);}
 $('#set').onsubmit=e=>{e.preventDefault();const v=e.target.pseudo.value.trim();if(!v)return toast('Écris un pseudo avant d\'enregistrer');save({pseudo:v}).then(()=>toast('Pseudo enregistré')).catch(fail);};
 let prev=0;
 $('#set').oninput=e=>{const k=e.target.dataset.k;if(e.target.type!='range')return;e.target.parentElement.querySelector('output').textContent=e.target.value;
   if(k!='rot'&&Date.now()-prev>200){prev=Date.now();save({tmp:1,[k]:e.target.value}).catch(()=>{});}};   // aperçu immédiat, sans écrire en mémoire
-$('#set').onchange=e=>{const t=e.target,k=t.dataset.k;if(k)save({[k]:t.type=='checkbox'?(t.checked?1:0):t.value}).then(()=>toast('Réglage enregistré')).catch(fail);};
+$('#set').onchange=e=>{const t=e.target,k=t.dataset.k;if(t.id=='maj'){const f=t.files[0];t.value='';if(f)maj(f);return;}if(k)save({[k]:t.type=='checkbox'?(t.checked?1:0):t.value}).then(()=>toast('Réglage enregistré')).catch(fail);};
+
+/* ---- mise à jour par Wi-Fi (écran rond) ---- */
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+let majOn=false;
+async function maj(f){
+  if(majOn)return;majOn=true;
+  const dit=t=>{const p=$('#majm');if(p)p.textContent=t;};dit('');
+  try{
+    const b=await f.arrayBuffer(),v=new DataView(b),m=new TextDecoder('latin1').decode(b).match(/GoalDockRond-version:([\d.]+);/);
+    if(b.byteLength<1e5||v.getUint8(0)!=0xE9||v.getUint8(12)!=9||v.getUint32(32,true)!=0xABCD5432||!m)throw Error("Ce fichier n'est pas une mise à jour de l'écran rond. Choisis goaldock-rond.bin.");
+    const ask=(u,k,o)=>fetch(u,{...o,headers:{'X-GoalDock':k}}).then(async r=>{const t=await r.text();if(!r.ok)throw Error(t);return t;});
+    const k=await ask('/maj/demande?v='+m[1],'1',{method:'POST'});
+    dit("Version "+m[1]+" : touche l'écran GoalDock pour accepter.");
+    for(let e;(e=await ask('/maj/etat',k))!='ok';await pause(700))if(e!='attend')throw Error("La mise à jour n'a pas été acceptée sur l'écran.");
+    await new Promise((ok,ko)=>{const x=new XMLHttpRequest();x.open('POST','/maj');x.setRequestHeader('X-GoalDock',k);x.setRequestHeader('Content-Type','application/octet-stream');
+      x.upload.onprogress=e=>dit(e.loaded<e.total?'Envoi : '+Math.round(100*e.loaded/e.total)+' %':"Installation… Ne débranche pas l'écran.");
+      x.onload=()=>x.status==200?ok():ko(Error(x.responseText));x.onerror=()=>ko(Error("L'envoi a été coupé. L'écran garde sa version actuelle. Réessaie."));x.send(b);});
+    dit("L'écran redémarre…");
+    let c=null;const t0=Date.now();
+    while(!c&&Date.now()-t0<9e4){await pause(3000);c=await Promise.race([get('/config'),pause(4000)]).catch(()=>null);}
+    if(!c)throw Error("L'écran n'est pas revenu sur ce réseau. Regarde ce qu'il affiche.");
+    if(c.ver!=m[1])throw Error("La nouvelle version n'a pas démarré : l'écran est revenu à la version "+c.ver+'.');
+    dit('Version '+c.ver+' installée.');toast('Mise à jour terminée');setTimeout(()=>location.reload(),2500);
+  }catch(e){dit(e instanceof TypeError?"L'écran n'a pas répondu. Vérifie qu'il est allumé, puis réessaie.":e.message);}
+  majOn=false;
+}
 
 /* ---- Wi-Fi ---- */
 let scanning=false;

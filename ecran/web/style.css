@@ -111,7 +111,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1.5rem;margin:0}dt{colo
 .drop{margin-top:2.5rem;padding:1.6rem;border:3px dashed var(--trait)}
 .drop.over{border-color:var(--orange);background:var(--nuit2)}
 .drop ol{margin:.4rem 0;padding-left:1.3rem}
-.file{text-decoration:underline;cursor:pointer}.file input{position:absolute;opacity:0;width:1px}.file:focus-within{outline:3px solid var(--craie)}
+.file{text-decoration:underline;cursor:pointer}.maj{text-decoration:none;position:relative}#majm{min-height:1.6rem;margin:.8rem 0 0}.file input{position:absolute;opacity:0;width:1px}.file:focus-within{outline:3px solid var(--craie)}
 #toast{position:fixed;left:50%;bottom:5.5rem;transform:translateX(-50%);background:var(--craie);color:var(--nuit);padding:.7rem 1.2rem;font-weight:500;visibility:hidden;z-index:9;max-width:90vw}
 #toast.on{visibility:visible}
 

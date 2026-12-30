@@ -8,6 +8,7 @@
   - Reçoit les matchs de l'application RL Bridge, comme le petit écran : voir docs/api.md
 
   Bibliothèque (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank)
+  Mises à jour par Wi-Fi : site, page Réglages, puis accord au doigt sur l'écran (voir « Mise à jour par Wi-Fi »)
   LED WS2812B facultatives : données sur GPIO43 (TXD), nombre à régler dans carte.h (LED_NB)
   Carte : core ESP32 Arduino 3.3.x -> "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM",
           Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)", USB CDC On Boot: Enabled
@@ -19,11 +20,14 @@
 #include <mdns.h>
 #include <DNSServer.h>
 #include <Preferences.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
 #include "carte.h"                       // écran, tactile, carte SD
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.2.7"
+#define VERSION "1.3.0"
+const char MARQUE[] = "GoalDockRond-version:" VERSION ";";   // reconnue par le site et par l'écran dans un fichier de mise à jour
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -110,6 +114,7 @@ String ipText;
 #define V_GOAL 2                          // but marqué
 #define V_END  3                          // victoire / défaite
 #define V_POP  4                          // poteau, arrêt, démolition
+#define V_MAJ  5                          // mise à jour par Wi-Fi
 #define LIVE_TIMEOUT 20000UL              // sans nouvelles du PC pendant 20 s -> retour au rang
 int view = V_RANK;
 bool liveOn = false, liveDirty = false, viewRedraw = false;
@@ -675,11 +680,45 @@ void drawEnd(unsigned long t) {
   montre();
 }
 
-// Choisit la page : but > fin de match > poteau, arrêt, démolition > score en direct > rang
+// ---------- Mise à jour par Wi-Fi : la page ----------
+#define MAJ_RIEN    0
+#define MAJ_DEMANDE 1                      // on attend le doigt sur l'écran
+#define MAJ_ACCORD  2                      // acceptée, le fichier va arriver
+#define MAJ_RECOIT  3
+#define MAJ_ECRIT   4
+#define MAJ_FINIE   5
+int majEtat = MAJ_RIEN, majPart = 0;       // majPart : avancement en %
+unsigned long majFin = 0;                  // la demande expire à cet instant
+String majCle, majVersion;                 // clé de la demande en cours, version annoncée
+
+void majChange(int etat, unsigned long duree = 0) { majEtat = etat; majFin = millis() + duree; viewRedraw = true; }
+
+void drawMaj() {
+  Rgb c = majEtat == MAJ_FINIE ? VERT : TEAM_DEF[0];
+  fond(CIEL, OMBRE);
+  if (majEtat == MAJ_DEMANDE) {
+    couronne(240, 240, 224, 232, TEAM_DEF[1], 255, 12);
+    texte(F46, "Mise à jour", 240, 150, BLANC);
+    if (majVersion != "") texte(F34, "Version " + majVersion, 240, 196, GRIS);
+    boite(90, 232, 300, 70, 18, TEAM_DEF[1]);
+    texte(F34, "Touche l'écran", 240, 278, encre(TEAM_DEF[1]));
+    texte(F26, "pour l'installer", 240, 338, BLANC);
+    texte(F26, "Glisse pour refuser", 240, 388, GRIS);
+  } else {
+    arc(-180, 180, 228, 10, BLANC, 34);
+    if (majPart > 0) arc(0, 3.6f * majPart, 228, 10, c, 255, 14);
+    texte(F124, String(majPart) + "%", 240, 236, BLANC);
+    texte(F46, majEtat == MAJ_FINIE ? "Terminé" : "Mise à jour", 240, 306, BLANC);
+    texte(F26, majEtat == MAJ_FINIE ? "L'écran redémarre" : majEtat == MAJ_ECRIT ? "Installation, ne débranche pas" : "Réception du fichier", 240, 350, GRIS);
+  }
+  montre();
+}
+
+// Choisit la page : mise à jour > but > fin de match > poteau, arrêt, démolition > score en direct > rang
 void updateView() {
   unsigned long now = millis();
   if (liveOn && now - liveLast > LIVE_TIMEOUT) liveOn = false;
-  int want = now < goalUntil ? V_GOAL : now < endUntil ? V_END : liveOn && now < popUntil ? V_POP : liveOn ? V_LIVE : V_RANK;
+  int want = majEtat ? V_MAJ : now < goalUntil ? V_GOAL : now < endUntil ? V_END : liveOn && now < popUntil ? V_POP : liveOn ? V_LIVE : V_RANK;
   bool neuf = want != view || viewRedraw;
   if (neuf) {
     if (want == V_RANK && view != V_RANK) { defaultColors(); lastRot = now; }
@@ -708,7 +747,8 @@ void updateView() {
   bool complet = neuf || propreOk || now < lumJusque;  // page nouvelle, ou réglage de luminosité encore à l'image
   propreOk = false;
   liveDirty = false;
-  if (view == V_GOAL) drawGoal(neuf ? 0 : t);
+  if (view == V_MAJ) drawMaj();
+  else if (view == V_GOAL) drawGoal(neuf ? 0 : t);
   else if (view == V_END) drawEnd(t);
   else if (view == V_POP) drawPop(neuf ? 0 : t);
   else if (view == V_LIVE) drawLive(complet);
@@ -739,7 +779,10 @@ void updateLeds() {
       c[i] = teinte(TEAM_DEF[recul >= moitie], 1.f - .75f * (recul % moitie) / moitie);
     }
   } else if (setupMode) toutes(teinte(TEAM_DEF[1], lente));   // réglage du Wi-Fi : orange
-  else if (view == V_GOAL || view == V_END) {
+  else if (view == V_MAJ) {                                   // mise à jour : orange en attendant le doigt, puis se remplit
+    if (majEtat == MAJ_DEMANDE) toutes(teinte(TEAM_DEF[1], lente));
+    else for (int i = 0; i < n; i++) c[i] = i * 100 < majPart * n ? teinte(majEtat == MAJ_FINIE ? VERT : TEAM_DEF[0], 1) : 0;
+  } else if (view == V_GOAL || view == V_END) {
     Rgb v = view == V_GOAL ? team[goalTeam] : endWin ? VERT : ROUGE;
     if (view == V_GOAL ? goalMine : endWin) {                 // mon but, victoire : éclairs et deux points qui tournent
       bool on = (now / 90) % 2;
@@ -817,7 +860,7 @@ void handleConfig() {
   String j = "{\"pseudo\":\"" + jsonText(d.pseudo) + "\",\"page\":[";
   for (int i = 0; i < 4; i++) j += String(i ? "," : "") + (pShow[i] ? "1" : "0");
   j += "],\"rot\":" + String(rotSec) + ",\"bright\":" + String(d.bright) + ",\"ledb\":" + String(d.ledBright) +
-       ",\"ip\":\"" + jsonText(ipText) + "\",\"setup\":" + (setupMode ? "true" : "false") + ",\"wifi\":\"" + jsonText(setupMode ? String("") : WiFi.SSID()) + "\",\"sd\":" + (sdOk ? "true" : "false") + ",\"led\":" + (LED_NB ? "true" : "false") + ",\"ver\":\"" + VERSION +
+       ",\"ip\":\"" + jsonText(ipText) + "\",\"setup\":" + (setupMode ? "true" : "false") + ",\"wifi\":\"" + jsonText(setupMode ? String("") : WiFi.SSID()) + "\",\"sd\":" + (sdOk ? "true" : "false") + ",\"led\":" + (LED_NB ? "true" : "false") + ",\"maj\":true,\"ver\":\"" + VERSION +
        "\",\"rssi\":" + String((int)WiFi.RSSI()) + ",\"up\":" + String(millis() / 1000UL) + "}";
   server.send(200, "application/json", j);
 }
@@ -1151,6 +1194,123 @@ void handleWifi() {                       // POST /wifi : enregistre et redémar
   redemarre();
 }
 
+// ---------- Mise à jour par Wi-Fi ----------
+// 1. Le site demande (POST /maj/demande) ; 2. on touche l'écran pour accepter ; 3. le site envoie le fichier (POST /maj).
+// Il faut donc être devant l'écran : personne d'autre sur le réseau ne peut changer son programme.
+// Le fichier est d'abord reçu en entier en PSRAM et vérifié. Il est ensuite écrit à côté du programme actuel,
+// qui reste intact : si le nouveau ne démarre pas, l'ESP32 reprend l'ancien (voir verifyRollbackLater).
+uint8_t* majBuf = nullptr;
+size_t majTaille = 0, majRecu = 0;
+bool majValable = false;                   // l'envoi en cours porte la bonne clé
+String majErreur;
+
+void majTexte(int code, const String& t) { server.send(code, "text/plain; charset=utf-8", t); }
+
+void majArrete() { free(majBuf); majBuf = nullptr; majValable = false; majCle = ""; majChange(MAJ_RIEN); }
+
+void majMontre(int part) {                 // pendant l'envoi et l'écriture, loop() ne tourne pas
+  majPart = part;
+  drawMaj();
+  ecranRecale();
+}
+
+void handleMajDemande() {                  // l'en-tête X-GoalDock empêche un autre site web d'envoyer la demande
+  if (server.header("X-GoalDock") == "") return majTexte(403, "Demande refusée.");
+  if (setupMode) return majTexte(409, "Connecte d'abord l'écran à ton Wi-Fi.");
+  if (liveOn) return majTexte(409, "Un match est en cours. Réessaie quand il est fini.");
+  if (majEtat) return majTexte(409, "Une mise à jour est déjà demandée. Réessaie dans une minute.");
+  char cle[33];
+  snprintf(cle, sizeof(cle), "%08lx%08lx%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random(), (unsigned long)esp_random(), (unsigned long)esp_random());
+  majCle = cle;
+  majVersion = "";
+  for (char c : server.arg("v").substring(0, 12)) if (isdigit(c) || c == '.') majVersion += c;
+  majPart = 0;
+  majChange(MAJ_DEMANDE, 60000);
+  majTexte(200, majCle);
+}
+
+void handleMajEtat() {
+  bool moi = majCle != "" && server.header("X-GoalDock") == majCle;
+  majTexte(200, moi && majEtat == MAJ_DEMANDE ? "attend" : moi && majEtat == MAJ_ACCORD ? "ok" : "non");
+}
+
+void majRecoit() {                         // appelée pour chaque morceau du fichier
+  HTTPRaw& r = server.raw();
+  if (r.status == RAW_START) {
+    majValable = majEtat == MAJ_ACCORD && majCle != "" && server.header("X-GoalDock") == majCle;
+    if (!majValable) return;
+    const esp_partition_t* place = esp_ota_get_next_update_partition(nullptr);
+    int n = server.clientContentLength();
+    majRecu = 0; majTaille = 0; majErreur = "";
+    if (!place) majErreur = "Cette carte n'a pas de place pour les mises à jour : règle Partition Scheme comme dans le guide.";
+    else if (n < 100000 || (size_t)n > place->size) majErreur = "Ce fichier n'a pas la bonne taille.";
+    else if (!(majBuf = (uint8_t*)ps_malloc(n))) majErreur = "Pas assez de mémoire. Redémarre l'écran, puis réessaie.";
+    else majTaille = n;
+    majChange(MAJ_RECOIT);
+    view = V_MAJ;
+    majMontre(0);
+  } else if (!majValable) return;
+  else if (r.status == RAW_WRITE) {
+    if (!majBuf || majRecu + r.currentSize > majTaille) return;
+    memcpy(majBuf + majRecu, r.buf, r.currentSize);
+    majRecu += r.currentSize;
+    int part = majRecu * 50 / majTaille;             // réception : première moitié
+    if (part >= majPart + 5) majMontre(part);
+    updateLeds();
+  } else if (r.status == RAW_ABORTED) majArrete();   // connexion coupée : rien n'a été écrit
+}
+
+bool majInstalle() {
+  uint32_t desc = 0;
+  if (majRecu == majTaille && majTaille > 256) memcpy(&desc, majBuf + 32, 4);
+  if (majErreur != "") return false;
+  if (majRecu != majTaille) { majErreur = "Le fichier est arrivé incomplet. Réessaie."; return false; }
+  // un programme (0xE9) pour ESP32-S3 (9), sans le démarreur (0xABCD5432), et bien celui de l'écran rond
+  if (majBuf[0] != 0xE9 || majBuf[12] != 9 || desc != 0xABCD5432 || !memmem(majBuf, majTaille, MARQUE, strcspn(MARQUE, ":") + 1)) {
+    majErreur = "Ce fichier n'est pas une mise à jour de l'écran rond.";
+    return false;
+  }
+  majEtat = MAJ_ECRIT;
+  majMontre(50);
+  bool ok = Update.begin(majTaille);
+  for (size_t i = 0; ok && i < majTaille; i += 65536) {
+    size_t n = min((size_t)65536, majTaille - i);
+    ok = Update.write(majBuf + i, n) == n;
+    majMontre(50 + (i + n) * 49 / majTaille);        // l'écriture en flash met l'image en retard : recalée à chaque fois
+    updateLeds();
+  }
+  if (ok) ok = Update.end();                         // vérifie l'empreinte du programme avant de le choisir
+  if (!ok) { majErreur = String("L'écriture a échoué (") + Update.errorString() + "). L'ancienne version reste en place."; Update.abort(); }
+  return ok;
+}
+
+void handleMaj() {                         // fichier reçu : vérifie, écrit, redémarre
+  if (!majValable) return majTexte(403, "Accord expiré. Recommence la mise à jour.");
+  if (!majInstalle()) {
+    majTexte(400, majErreur);
+    majArrete();
+    return;
+  }
+  majEtat = MAJ_FINIE;
+  majMontre(100);
+  majTexte(200, "ok");
+  attends(1500);
+  redemarre();
+}
+
+// Le nouveau programme n'est gardé qu'après 10 secondes de marche : s'il plante avant, l'ESP32 reprend l'ancien
+extern "C" bool verifyRollbackLater() { return true; }
+void majConfirme() {
+  static bool fait = false;
+  static unsigned long t0 = millis();
+  if (fait || millis() - t0 < 10000) return;
+  fait = true;
+  esp_ota_img_states_t e;
+  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &e) != ESP_OK || e != ESP_OTA_IMG_PENDING_VERIFY) return;
+  esp_ota_mark_app_valid_cancel_rollback();
+  ecranRecale();
+}
+
 void handleNotFound() {
   if (setupMode) {                        // portail de réglage
     server.sendHeader("Location", "http://192.168.4.1/wifi");
@@ -1175,11 +1335,12 @@ void doigt() {
   static unsigned long last = 0, vu = 0;
   static bool pose = false, vertical = false;
   static int x0, y0, x1, lum0;
+  static unsigned long debut = 0;                    // moment où le doigt s'est posé
   if (millis() - last < 12) return;
   last = millis();
   int x, y, e = tactileLit(x, y);
   if (e == 1) {
-    if (!pose) { pose = true; vertical = false; x0 = x; y0 = y; }
+    if (!pose) { pose = true; vertical = false; x0 = x; y0 = y; debut = millis(); }
     x1 = x; vu = millis();
     if (!vertical && abs(y - y0) > 30 && abs(y - y0) > abs(x - x0) * 3 / 2) { vertical = true; y0 = y; lum0 = d.bright; }
     if (vertical) {                                  // 300 points de course = toute la plage
@@ -1189,6 +1350,11 @@ void doigt() {
     }
   } else if (pose && (e == 0 || millis() - vu > 150)) {
     pose = false;
+    if (view == V_MAJ) {                             // doigt posé après l'apparition de la demande : toucher accepte, glisser refuse
+      if (majEtat != MAJ_DEMANDE || (long)(debut - viewT0) < 400) return;
+      if (vertical || abs(x1 - x0) > 45) majArrete(); else majChange(MAJ_ACCORD, 30000);
+      return;
+    }
     if (vertical) { lumAEnregistrer = millis() + 2500; pauseRot = millis() + 5000; return; }   // enregistrée plus tard, une seule fois
     if (view != V_RANK) return;
     pauseRot = millis() + 20000;                     // laisse le temps de lire
@@ -1233,6 +1399,11 @@ void setup() {
   server.on("/hist.csv", handleHistCsv);
   server.on("/histdel", HTTP_POST, handleHistDel);
   server.on("/histclear", HTTP_POST, handleHistClear);
+  server.on("/maj/demande", HTTP_POST, handleMajDemande);   // mise à jour par Wi-Fi
+  server.on("/maj/etat", handleMajEtat);
+  server.on("/maj", HTTP_POST, handleMaj, majRecoit);
+  static const char* entetes[] = {"X-GoalDock"};
+  server.collectHeaders(entetes, 1);
   server.on("/event", handleEvent);            // effets de match (RL Bridge)
   server.begin();
 
@@ -1251,6 +1422,8 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  majConfirme();
+  if ((majEtat == MAJ_DEMANDE || majEtat == MAJ_ACCORD) && (long)(millis() - majFin) > 0) majArrete();   // sans réponse
   updateLeds();
   if (setupMode) {                                   // en attente du choix du Wi-Fi
     static int etape = -1;
