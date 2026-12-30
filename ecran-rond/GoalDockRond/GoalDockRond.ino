@@ -26,7 +26,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.3.0"
+#define VERSION "1.3.1"
 const char MARQUE[] = "GoalDockRond-version:" VERSION ";";   // reconnue par le site et par l'écran dans un fichier de mise à jour
 
 // ====== Wi-Fi ======
@@ -704,12 +704,18 @@ void drawMaj() {
     texte(F34, "Touche l'écran", 240, 278, encre(TEAM_DEF[1]));
     texte(F26, "pour l'installer", 240, 338, BLANC);
     texte(F26, "Glisse pour refuser", 240, 388, GRIS);
+  } else if (majEtat == MAJ_ECRIT) {                   // prévient avant d'éteindre
+    couronne(240, 240, 224, 232, TEAM_DEF[0], 255, 12);
+    texte(F46, "Installation", 240, 170, BLANC);
+    texte(F34, "L'écran va s'éteindre", 240, 232, BLANC);
+    texte(F34, "environ 10 secondes", 240, 272, BLANC);
+    texte(F34, "Ne débranche pas", 240, 338, JAUNE);
   } else {
     arc(-180, 180, 228, 10, BLANC, 34);
     if (majPart > 0) arc(0, 3.6f * majPart, 228, 10, c, 255, 14);
     texte(F124, String(majPart) + "%", 240, 236, BLANC);
     texte(F46, majEtat == MAJ_FINIE ? "Terminé" : "Mise à jour", 240, 306, BLANC);
-    texte(F26, majEtat == MAJ_FINIE ? "L'écran redémarre" : majEtat == MAJ_ECRIT ? "Installation, ne débranche pas" : "Réception du fichier", 240, 350, GRIS);
+    texte(F26, majEtat == MAJ_FINIE ? "L'écran redémarre" : "Réception du fichier", 240, 350, GRIS);
   }
   montre();
 }
@@ -1272,15 +1278,22 @@ bool majInstalle() {
   }
   majEtat = MAJ_ECRIT;
   majMontre(50);
+  attends(3000);                                     // le temps de lire
+  ecranLumiere(0);                                   // l'écriture en flash casse l'image : écran éteint, les LED montrent l'avancement
   bool ok = Update.begin(majTaille);
   for (size_t i = 0; ok && i < majTaille; i += 65536) {
     size_t n = min((size_t)65536, majTaille - i);
     ok = Update.write(majBuf + i, n) == n;
-    majMontre(50 + (i + n) * 49 / majTaille);        // l'écriture en flash met l'image en retard : recalée à chaque fois
+    majPart = 50 + (i + n) * 49 / majTaille;
     updateLeds();
   }
   if (ok) ok = Update.end();                         // vérifie l'empreinte du programme avant de le choisir
   if (!ok) { majErreur = String("L'écriture a échoué (") + Update.errorString() + "). L'ancienne version reste en place."; Update.abort(); }
+  else { majEtat = MAJ_FINIE; majPart = 100; }
+  ecranRecale();                                     // image remise en place avant de rallumer
+  if (ok) drawMaj();
+  attends(100);
+  applyBrightness();
   return ok;
 }
 
@@ -1291,22 +1304,23 @@ void handleMaj() {                         // fichier reçu : vérifie, écrit, 
     majArrete();
     return;
   }
-  majEtat = MAJ_FINIE;
-  majMontre(100);
   majTexte(200, "ok");
-  attends(1500);
+  attends(2000);
   redemarre();
 }
 
 // Le nouveau programme n'est gardé qu'après 10 secondes de marche : s'il plante avant, l'ESP32 reprend l'ancien
 extern "C" bool verifyRollbackLater() { return true; }
+bool majEnEssai() {                        // premier démarrage après une mise à jour par Wi-Fi
+  esp_ota_img_states_t e;
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &e) == ESP_OK && e == ESP_OTA_IMG_PENDING_VERIFY;
+}
 void majConfirme() {
   static bool fait = false;
   static unsigned long t0 = millis();
   if (fait || millis() - t0 < 10000) return;
   fait = true;
-  esp_ota_img_states_t e;
-  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &e) != ESP_OK || e != ESP_OTA_IMG_PENDING_VERIFY) return;
+  if (!majEnEssai()) return;
   esp_ota_mark_app_valid_cancel_rollback();
   ecranRecale();
 }
@@ -1368,6 +1382,7 @@ void setup() {
   bool ok = carteInit();
   if (!ok || !dessinInit()) {
     Serial.println("Écran non démarré : PSRAM réglée sur OPI PSRAM ?");
+    if (majEnEssai()) esp_ota_mark_app_invalid_rollback_and_reboot();   // après une mise à jour : reprend l'ancienne version
     while (true) delay(1000);
   }
   loadData();
