@@ -24,7 +24,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.2.1"
+#define VERSION "1.2.2"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -724,7 +724,7 @@ bool demarre = true;                       // jusqu'à la fin de setup()
 void updateLeds() {
   static unsigned long last = 0;
   unsigned long now = millis();
-  if (!LED_NB || now - last < 20) return;
+  if (!LED_NB || now - last < 20 || !ecranPause()) return;   // entre deux images, pour ne pas gêner l'écran
   last = now;
 
   const int n = max(1, LED_NB);
@@ -763,13 +763,20 @@ void updateLeds() {
   }
   float k = d.ledBright / 100.f, ma = somme * k * 20 / 255;
   if (ma > LED_MA) k *= LED_MA / ma;
-  for (int i = 0; i < n; i++) leds.setPixelColor(i, (c[i] >> 16 & 255) * k, (c[i] >> 8 & 255) * k, (c[i] & 255) * k);
-  leds.show();
+  static uint32_t vu[max(1, LED_NB)];
+  static unsigned long envoi = 0;
+  bool change = now - envoi > 1000;                           // sinon, rien n'est envoyé si rien n'a changé
+  for (int i = 0; i < n; i++) {
+    uint32_t v = teinte({(uint8_t)(c[i] >> 16), (uint8_t)(c[i] >> 8), (uint8_t)c[i]}, k);
+    if (v != vu[i]) { vu[i] = v; change = true; }
+    leds.setPixelColor(i, v);
+  }
+  if (change) { envoi = now; leds.show(); }
 }
 
 void attends(unsigned long ms) {           // comme delay(), en gardant les LED animées
   unsigned long t0 = millis();
-  do { updateLeds(); delay(5); } while (millis() - t0 < ms);
+  do { updateLeds(); delay(1); } while (millis() - t0 < ms);
 }
 
 void redemarre() {                         // rend d'abord la broche BOOT, pour ne pas gêner le démarrage
@@ -1182,18 +1189,18 @@ void doigt() {
 // ---------- Démarrage et boucle ----------
 void setup() {
   Serial.begin(115200);
-  if (LED_NB) { leds.begin(); leds.clear(); leds.show(); }   // efface d'abord un ancien affichage
   bool ok = carteInit();
   if (!ok || !dessinInit()) {
     Serial.println("Écran non démarré : PSRAM réglée sur OPI PSRAM ?");
     while (true) delay(1000);
   }
   loadData();
-  updateLeds();                                // les LED s'allument dès maintenant
   loadHist();                                  // matchs enregistrés
   drawBoot("Connexion au Wi-Fi…");
   applyBrightness();
   sdOk = sdInit();
+  if (LED_NB) leds.begin();                    // après l'écran et la carte SD, pour que rien ne reprenne la broche
+  attends(80);                                 // les LED s'allument dès maintenant
   if (sdOk && SD_MMC.exists("/boot.png")) mBoot = imageSd("/boot.png");   // image de démarrage facultative
   unsigned long t0 = millis();
   if (mBoot.p) drawBootSd("");

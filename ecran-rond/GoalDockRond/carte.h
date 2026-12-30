@@ -5,6 +5,7 @@
 #include <Wire.h>
 #include <SD_MMC.h>
 #include "driver/spi_master.h"
+#include "esp_timer.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
 
@@ -86,11 +87,13 @@ static const uint8_t LCD_INIT[] = {
 };
 static esp_lcd_panel_handle_t panel = nullptr;
 static SemaphoreHandle_t vsync = nullptr;
+static volatile uint32_t vsyncUs = 0;    // moment du dernier retour en haut de l'écran
 static uint16_t* ecranBuf[2] = {nullptr, nullptr};
 static int ecranBack = 0;
 
 static bool IRAM_ATTR onVsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t*, void*) {
   BaseType_t hp = pdFALSE;
+  vsyncUs = (uint32_t)esp_timer_get_time();
   xSemaphoreGiveFromISR(vsync, &hp);
   return hp == pdTRUE;
 }
@@ -179,6 +182,14 @@ void ecranRecale() {
   esp_err_t e = esp_lcd_rgb_panel_restart(panel);   // fait au prochain retour d'image, par le pilote
   static bool dit = false;
   if (e != ESP_OK && !dit) { dit = true; Serial.printf("Recalage de l'écran impossible : %s\n", esp_err_to_name(e)); }
+}
+
+// Vrai juste après le retour en haut : il reste environ 1 ms avant que l'écran relise la mémoire.
+// Une image dure 34,8 ms ; si le retour est tout proche, on l'attend (3 ms au plus).
+bool ecranPause() {
+  auto age = [] { return (uint32_t)esp_timer_get_time() - vsyncUs; };
+  if (age() > 32000 && age() < 40000) { xSemaphoreTake(vsync, 0); xSemaphoreTake(vsync, pdMS_TO_TICKS(4)); }
+  return age() < 500;
 }
 
 void ecranLumiere(int pc) { ledcWrite(PIN_BL, constrain(pc, 0, 100) * 1023 / 100); }
