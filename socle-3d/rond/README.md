@@ -6,7 +6,7 @@ Socle pour le **Waveshare ESP32-S3-Touch-LCD-2.8C** : pied de 140 mm, colonne en
 
 **État : prototype, pas encore validé à l'impression.** Imprime d'abord `coupelle_ecran`, pour vérifier que la vitre et les quatre vis de l'écran tombent bien en place.
 
-> **LED** : leur place est prévue, mais le programme de l'écran rond ne les pilote pas encore. Le socle se monte très bien sans.
+> **LED** : facultatives. Le programme de l'écran rond en pilote 15, sur la broche GPIO 0 : voir le [branchement](../../ecran-rond/README.md#led-facultatif).
 
 ## Pièces à imprimer
 
@@ -38,7 +38,7 @@ Deux disques d'acier de 5 mm (`lest_acier`), empilés dans le pied, évitent que
 | 1 | Câble MX1.25 à 12 fils | Le connecteur 12 broches de l'écran |
 | 1 | Câble USB de données de 5 mm de diamètre, à couper | L'alimentation, par l'arrière du pied |
 | 1 | Collier de serrage de 2,5 mm | Retient le câble dans le pied |
-| 1 | Ruban de 16 LED WS2812B, 60 LED/m, 10 mm (facultatif) | Autour du tambour, dans le pied |
+| 1 | Ruban de 15 LED WS2812B, 60 LED/m, 10 mm (facultatif) | Autour du tambour, dans le pied |
 
 La voiture n'est pas fournie.
 
