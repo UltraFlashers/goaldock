@@ -1,6 +1,6 @@
 /*
   Test des LED de l'écran rond : la couleur montre sur quelle broche est branché le fil de données (DIN).
-    ROUGE = TXD (GPIO43), la bonne broche    VERT = IO0 (GPIO0)    BLEU = RXD (GPIO44)
+    VERT = IO0 (GPIO0), la broche de GoalDockRond    ROUGE = TXD (GPIO43)    BLEU = RXD (GPIO44)
   Les LED clignotent chaque seconde. L'écran reste noir pendant ce test, c'est normal.
   Réglages de l'IDE Arduino : les mêmes que pour GoalDockRond. Aucune bibliothèque à installer.
   Ensuite, téléverser de nouveau GoalDockRond pour retrouver l'écran.

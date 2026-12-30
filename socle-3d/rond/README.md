@@ -6,7 +6,7 @@ Socle pour le **Waveshare ESP32-S3-Touch-LCD-2.8C** : pied de 140 mm, colonne en
 
 **État : prototype, pas encore validé à l'impression.** Imprime d'abord `coupelle_ecran`, pour vérifier que la vitre et les quatre vis de l'écran tombent bien en place.
 
-> **LED** : facultatives. Le programme de l'écran rond en pilote 15, sur la broche GPIO 43 : voir le [branchement](../../ecran-rond/README.md#led-facultatif).
+> **LED** : facultatives. Le programme de l'écran rond en pilote 15, sur la broche GPIO 0 : voir le [branchement](../../ecran-rond/README.md#led-facultatif).
 
 ## Pièces à imprimer
 

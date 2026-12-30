@@ -8,7 +8,7 @@
   - Reçoit les matchs de l'application RL Bridge, comme le petit écran : voir docs/api.md
 
   Bibliothèque (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank)
-  LED WS2812B facultatives : données sur GPIO43 (TXD), nombre à régler dans carte.h (LED_NB)
+  LED WS2812B facultatives : données sur GPIO0 (IO0), nombre à régler dans carte.h (LED_NB)
   Carte : core ESP32 Arduino 3.3.x -> "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM",
           Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)", USB CDC On Boot: Enabled
 */
@@ -23,7 +23,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.2.5"
+#define VERSION "1.2.6"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -783,7 +783,7 @@ void attends(unsigned long ms) {           // comme delay(), en gardant les LED 
   do { updateLeds(); delay(1); } while (millis() - t0 < ms);
 }
 
-void redemarre() {                         // éteint les LED et libère leur broche
+void redemarre() {                         // éteint les LED et rend la broche BOOT, pour ne pas gêner le démarrage
   if (LED_NB) {
     delay(5);
     for (int i = 0; i < LED_NB; i++) ledCouleur(i, 0);
