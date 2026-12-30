@@ -5,6 +5,8 @@
 #include <Wire.h>
 #include <SD_MMC.h>
 #include "driver/spi_master.h"
+#include "driver/rmt_tx.h"
+#include "driver/gpio.h"
 #include "esp_timer.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
@@ -228,6 +230,41 @@ int tactileLit(int& x, int& y) {
   if (!ok) return -1;
   x = b[0] | b[1] << 8; y = b[2] | b[3] << 8;
   return x < LCD_N && y < LCD_N ? 1 : -1;
+}
+
+// ---------- LED WS2812B ----------
+// Toutes les données partent d'un seul bloc, par DMA. Sans DMA, la mémoire d'envoi ne contient que 2 LED (48 bits) :
+// l'écran retarde parfois la suite, et les LED suivantes ne reçoivent rien.
+static rmt_channel_handle_t ledCanal = nullptr;
+static rmt_encoder_handle_t ledCodeur = nullptr;
+static uint8_t ledOctets[LED_NB * 3 + 1];                          // vert, rouge, bleu
+
+bool ledInit() {
+  rmt_tx_channel_config_t c = {};
+  c.gpio_num = (gpio_num_t)PIN_LED;
+  c.clk_src = RMT_CLK_SRC_DEFAULT;
+  c.resolution_hz = 10 * 1000 * 1000;                              // un pas = 0,1 µs
+  c.mem_block_symbols = max(1024, LED_NB * 48);                    // deux moitiés : tout tient dans la première
+  c.trans_queue_depth = 1;
+  c.flags.with_dma = true;
+  rmt_bytes_encoder_config_t e = {};
+  e.bit0.level0 = 1; e.bit0.duration0 = 3; e.bit0.level1 = 0; e.bit0.duration1 = 9;
+  e.bit1.level0 = 1; e.bit1.duration0 = 8; e.bit1.level1 = 0; e.bit1.duration1 = 4;
+  e.flags.msb_first = 1;
+  esp_err_t r = rmt_new_tx_channel(&c, &ledCanal);
+  if (r == ESP_OK) r = rmt_new_bytes_encoder(&e, &ledCodeur);
+  if (r == ESP_OK) r = rmt_enable(ledCanal);
+  if (r != ESP_OK) { ledCanal = nullptr; Serial.printf("LED non démarrées : %s\n", esp_err_to_name(r)); }
+  return r == ESP_OK;
+}
+
+void ledCouleur(int i, uint32_t c) { ledOctets[i * 3] = c >> 8; ledOctets[i * 3 + 1] = c >> 16; ledOctets[i * 3 + 2] = c; }
+
+bool ledPret() { return ledCanal && rmt_tx_wait_all_done(ledCanal, 0) == ESP_OK; }   // envoi précédent terminé
+
+void ledEnvoie() {
+  rmt_transmit_config_t t = {};                                    // une fois, puis la ligne reste à 0
+  if (ledCanal) rmt_transmit(ledCanal, ledCodeur, ledOctets, LED_NB * 3, &t);
 }
 
 // ---------- Démarrage ----------

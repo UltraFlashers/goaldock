@@ -7,7 +7,7 @@
   - Écussons dans le programme ; carte SD facultative pour ses propres images, dans /icons et /boot.png (voir ecran/carte-sd)
   - Reçoit les matchs de l'application RL Bridge, comme le petit écran : voir docs/api.md
 
-  Bibliothèques (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank), Adafruit NeoPixel
+  Bibliothèque (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank)
   LED WS2812B facultatives : données sur GPIO0, nombre à régler dans carte.h (LED_NB)
   Carte : core ESP32 Arduino 3.3.x -> "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM",
           Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)", USB CDC On Boot: Enabled
@@ -19,12 +19,11 @@
 #include <mdns.h>
 #include <DNSServer.h>
 #include <Preferences.h>
-#include <Adafruit_NeoPixel.h>
 #include "carte.h"                       // écran, tactile, carte SD
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.2.2"
+#define VERSION "1.2.3"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -718,18 +717,17 @@ void updateView() {
 
 // ---------- LED ----------
 // Elles suivent la page affichée : but, fin de match, action, match en cours ou rang
-Adafruit_NeoPixel leds(LED_NB, PIN_LED, NEO_GRB + NEO_KHZ800);
 bool demarre = true;                       // jusqu'à la fin de setup()
 
 void updateLeds() {
   static unsigned long last = 0;
   unsigned long now = millis();
-  if (!LED_NB || now - last < 20 || !ecranPause()) return;   // entre deux images, pour ne pas gêner l'écran
+  if (!LED_NB || now - last < 20 || !ledPret() || !ecranPause()) return;   // entre deux images, pour ne pas gêner l'écran
   last = now;
 
   const int n = max(1, LED_NB);
   static uint32_t c[max(1, LED_NB)];
-  auto teinte = [](Rgb v, float k) { return Adafruit_NeoPixel::Color(v.r * k, v.g * k, v.b * k); };
+  auto teinte = [](Rgb v, float k) { return (uint32_t)(v.r * k) << 16 | (uint32_t)(v.g * k) << 8 | (uint32_t)(v.b * k); };
   auto toutes = [&](uint32_t v) { for (int i = 0; i < n; i++) c[i] = v; };
   float lente = .6f + .4f * (.5f + .5f * sinf(now / 900.f)), vive = .15f + .85f * (.5f + .5f * sinf(now / 160.f));
   unsigned long t = now - viewT0;
@@ -753,13 +751,19 @@ void updateLeds() {
     else if (popType == 2) for (int i = 0; i < n; i++) c[i] = (unsigned long)i * 600 <= t * n ? teinte(VERT, 1) : 0;   // arrêt : se remplit
     else for (int i = 0; i < n; i++) c[i] = random(3) ? 0 : teinte({255, 70, 40}, 1);                     // démolition : crépite
   } else if (view == V_LIVE && myTeam >= 0) toutes(teinte(team[myTeam], lente));   // en match : couleur de mon équipe
-  else if (now < rankUpUntil) for (int i = 0; i < n; i++) c[i] = Adafruit_NeoPixel::ColorHSV(now * 40 + i * 65536UL / n);   // montée de rang : arc-en-ciel
+  else if (now < rankUpUntil) for (int i = 0; i < n; i++) {
+    int h = (now * 40 + i * 65536UL / n) % 65536 * 1530 / 65536, x = h % 255;      // 6 parts de 255 teintes
+    const Rgb a[] = {{255, (uint8_t)x, 0}, {(uint8_t)(255 - x), 255, 0}, {0, 255, (uint8_t)x}, {0, (uint8_t)(255 - x), 255}, {(uint8_t)x, 0, 255}, {255, 0, (uint8_t)(255 - x)}};
+    c[i] = teinte(a[h / 255], 1);
+  }   // montée de rang : arc-en-ciel
   else toutes(teinte({RANK_RGB[d.rank][0], RANK_RGB[d.rank][1], RANK_RGB[d.rank][2]}, lente));             // couleur du rang
 
   uint32_t somme = 0;                                         // une couleur à fond (255) prend environ 20 mA
   for (int i = 0; i < n; i++) {
-    c[i] = Adafruit_NeoPixel::gamma32(c[i]);
-    somme += (c[i] >> 16 & 255) + (c[i] >> 8 & 255) + (c[i] & 255);
+    auto g = [&](int d) { return (uint32_t)(powf((c[i] >> d & 255) / 255.f, 2.6f) * 255 + .5f); };   // couleurs fidèles à l'œil
+    uint32_t r = g(16), v = g(8), b = g(0);
+    c[i] = r << 16 | v << 8 | b;
+    somme += r + v + b;
   }
   float k = d.ledBright / 100.f, ma = somme * k * 20 / 255;
   if (ma > LED_MA) k *= LED_MA / ma;
@@ -769,9 +773,9 @@ void updateLeds() {
   for (int i = 0; i < n; i++) {
     uint32_t v = teinte({(uint8_t)(c[i] >> 16), (uint8_t)(c[i] >> 8), (uint8_t)c[i]}, k);
     if (v != vu[i]) { vu[i] = v; change = true; }
-    leds.setPixelColor(i, v);
+    ledCouleur(i, v);
   }
-  if (change) { envoi = now; leds.show(); }
+  if (change) { envoi = now; ledEnvoie(); }
 }
 
 void attends(unsigned long ms) {           // comme delay(), en gardant les LED animées
@@ -780,7 +784,13 @@ void attends(unsigned long ms) {           // comme delay(), en gardant les LED 
 }
 
 void redemarre() {                         // rend d'abord la broche BOOT, pour ne pas gêner le démarrage
-  if (LED_NB) { leds.clear(); leds.show(); pinMode(PIN_LED, INPUT_PULLUP); delay(5); }
+  if (LED_NB) {
+    delay(5);
+    for (int i = 0; i < LED_NB; i++) ledCouleur(i, 0);
+    ledEnvoie();
+    delay(5);
+    gpio_reset_pin((gpio_num_t)PIN_LED);
+  }
   ESP.restart();
 }
 
@@ -1199,7 +1209,7 @@ void setup() {
   drawBoot("Connexion au Wi-Fi…");
   applyBrightness();
   sdOk = sdInit();
-  if (LED_NB) leds.begin();                    // après l'écran et la carte SD, pour que rien ne reprenne la broche
+  if (LED_NB) ledInit();                    // après l'écran et la carte SD, pour que rien ne reprenne la broche
   attends(80);                                 // les LED s'allument dès maintenant
   if (sdOk && SD_MMC.exists("/boot.png")) mBoot = imageSd("/boot.png");   // image de démarrage facultative
   unsigned long t0 = millis();

@@ -66,7 +66,7 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 
 ## Avec l'IDE Arduino
 
-1. Installe le core **esp32** d'Espressif en version **3.3.x**, et les bibliothèques **PNGdec** et **Adafruit NeoPixel**.
+1. Installe le core **esp32** d'Espressif en version **3.3.x**, et la bibliothèque **PNGdec**.
 2. Ouvre `GoalDockRond/GoalDockRond.ino`.
 3. Dans le menu **Outils** :
 
