@@ -66,7 +66,7 @@ Installe **RL Bridge** comme expliqué dans le [guide principal](../README.md#é
 
 ## Avec l'IDE Arduino
 
-1. Installe le core **esp32** d'Espressif en version **3.3.x**, et la bibliothèque **PNGdec**.
+1. Installe le core **esp32** d'Espressif en version **3.3.x**, et les bibliothèques **PNGdec** et **Adafruit NeoPixel**.
 2. Ouvre `GoalDockRond/GoalDockRond.ino`.
 3. Dans le menu **Outils** :
 
@@ -86,6 +86,21 @@ Tout est déjà dans le programme : la carte ne sert qu'à mettre tes images. Fo
 
 - **`boot.png`** : image de démarrage. Elle remplit tout le rond et le surplus est coupé. L'idéal est une image **carrée de 480 x 480**, avec le sujet au centre. Au plus 1024 x 1024.
 - **`icons/`** : tes écussons, avec les [mêmes noms de fichiers](../ecran/carte-sd/LISEZ-MOI.md) que le petit écran. S'il en manque un, l'écusson GoalDock est affiché.
+
+## LED (facultatif)
+
+Le programme pilote **15 LED WS2812B**. Écran débranché, relie-les au connecteur 12 broches :
+
+| LED | Connecteur de l'écran |
+|---|---|
+| DIN (données) | Broche 12, **IO0** (GPIO0), avec une résistance d'environ 330 Ω |
+| 5V | Broche 2, **VBus** |
+| GND | Broche 1 ou 5, **GND** |
+
+- Au repos, elles prennent la couleur de ton rang ; en match, celle de ton équipe. Elles s'animent aux buts, poteaux, arrêts, démolitions, montées de rang et fins de match.
+- La luminosité se règle sur `http://rocket.local`, page **Réglages**. Le programme limite leur courant à environ 400 mA.
+- GPIO0 sert aussi au bouton **BOOT**. Si l'écran ne démarre plus, débranche le fil de données.
+- Un autre nombre de LED ? Change `LED_NB` dans `GoalDockRond/carte.h`, puis téléverse avec l'IDE Arduino. Avec plus de LED, prévois une alimentation 5 V séparée, GND reliés.
 
 ## Les fichiers
 

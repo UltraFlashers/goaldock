@@ -7,7 +7,8 @@
   - Écussons dans le programme ; carte SD facultative pour ses propres images, dans /icons et /boot.png (voir ecran/carte-sd)
   - Reçoit les matchs de l'application RL Bridge, comme le petit écran : voir docs/api.md
 
-  Bibliothèque (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank)
+  Bibliothèques (Gestionnaire de bibliothèques Arduino) : PNGdec (Larry Bank), Adafruit NeoPixel
+  LED WS2812B facultatives : données sur GPIO0, nombre à régler dans carte.h (LED_NB)
   Carte : core ESP32 Arduino 3.3.x -> "ESP32S3 Dev Module", Flash Size 16MB, PSRAM "OPI PSRAM",
           Partition Scheme "16M Flash (3MB APP/9.9MB FATFS)", USB CDC On Boot: Enabled
 */
@@ -18,11 +19,12 @@
 #include <mdns.h>
 #include <DNSServer.h>
 #include <Preferences.h>
+#include <Adafruit_NeoPixel.h>
 #include "carte.h"                       // écran, tactile, carte SD
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.1.2"
+#define VERSION "1.2.0"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -714,6 +716,55 @@ void updateView() {
   else drawScreen(t);
 }
 
+// ---------- LED ----------
+// Elles suivent la page affichée : but, fin de match, action, match en cours ou rang
+Adafruit_NeoPixel leds(LED_NB, PIN_LED, NEO_GRB + NEO_KHZ800);
+
+void updateLeds() {
+  static unsigned long last = 0;
+  unsigned long now = millis();
+  if (!LED_NB || now - last < 20) return;
+  last = now;
+
+  const int n = max(1, LED_NB);
+  static uint32_t c[max(1, LED_NB)];
+  auto teinte = [](Rgb v, float k) { return Adafruit_NeoPixel::Color(v.r * k, v.g * k, v.b * k); };
+  auto toutes = [&](uint32_t v) { for (int i = 0; i < n; i++) c[i] = v; };
+  float lente = .35f + .65f * (.5f + .5f * sinf(now / 900.f)), vive = .15f + .85f * (.5f + .5f * sinf(now / 160.f));
+  unsigned long t = now - viewT0;
+
+  if (setupMode) toutes(teinte(TEAM_DEF[1], lente));          // réglage du Wi-Fi : orange
+  else if (view == V_GOAL || view == V_END) {
+    Rgb v = view == V_GOAL ? team[goalTeam] : endWin ? VERT : ROUGE;
+    if (view == V_GOAL ? goalMine : endWin) {                 // mon but, victoire : éclairs et deux points qui tournent
+      bool on = (now / 90) % 2;
+      int tete = (now / 35) % n;
+      for (int i = 0; i < n; i++) c[i] = on || i == tete || i == (tete + n / 2) % n ? teinte(v, 1) : 0;
+    } else toutes(teinte(v, vive));                           // autre but, défaite : pulsation
+  } else if (view == V_POP) {
+    if (popType == 1) toutes((now / 60) % 2 ? teinte(BLANC, 1) : 0);                                      // poteau : éclairs
+    else if (popType == 2) for (int i = 0; i < n; i++) c[i] = (unsigned long)i * 600 <= t * n ? teinte(VERT, 1) : 0;   // arrêt : se remplit
+    else for (int i = 0; i < n; i++) c[i] = random(3) ? 0 : teinte({255, 70, 40}, 1);                     // démolition : crépite
+  } else if (view == V_LIVE && myTeam >= 0) toutes(teinte(team[myTeam], lente));   // en match : couleur de mon équipe
+  else if (now < rankUpUntil) for (int i = 0; i < n; i++) c[i] = Adafruit_NeoPixel::ColorHSV(now * 40 + i * 65536UL / n);   // montée de rang : arc-en-ciel
+  else toutes(teinte({RANK_RGB[d.rank][0], RANK_RGB[d.rank][1], RANK_RGB[d.rank][2]}, lente));             // couleur du rang
+
+  uint32_t somme = 0;                                         // une couleur à fond (255) prend environ 20 mA
+  for (int i = 0; i < n; i++) {
+    c[i] = Adafruit_NeoPixel::gamma32(c[i]);
+    somme += (c[i] >> 16 & 255) + (c[i] >> 8 & 255) + (c[i] & 255);
+  }
+  float k = d.ledBright / 100.f, ma = somme * k * 20 / 255;
+  if (ma > LED_MA) k *= LED_MA / ma;
+  for (int i = 0; i < n; i++) leds.setPixelColor(i, (c[i] >> 16 & 255) * k, (c[i] >> 8 & 255) * k, (c[i] & 255) * k);
+  leds.show();
+}
+
+void redemarre() {                         // rend d'abord la broche BOOT, pour ne pas gêner le démarrage
+  if (LED_NB) { leds.clear(); leds.show(); pinMode(PIN_LED, INPUT_PULLUP); delay(5); }
+  ESP.restart();
+}
+
 // ---------- Web ----------
 // Le site est dans ecran/web, compressé dans web_assets.h par ecran/web/build.py
 void handlePage() {
@@ -737,7 +788,7 @@ void handleConfig() {
   String j = "{\"pseudo\":\"" + jsonText(d.pseudo) + "\",\"page\":[";
   for (int i = 0; i < 4; i++) j += String(i ? "," : "") + (pShow[i] ? "1" : "0");
   j += "],\"rot\":" + String(rotSec) + ",\"bright\":" + String(d.bright) + ",\"ledb\":" + String(d.ledBright) +
-       ",\"ip\":\"" + jsonText(ipText) + "\",\"setup\":" + (setupMode ? "true" : "false") + ",\"wifi\":\"" + jsonText(setupMode ? String("") : WiFi.SSID()) + "\",\"sd\":" + (sdOk ? "true" : "false") + ",\"led\":false,\"ver\":\"" + VERSION +
+       ",\"ip\":\"" + jsonText(ipText) + "\",\"setup\":" + (setupMode ? "true" : "false") + ",\"wifi\":\"" + jsonText(setupMode ? String("") : WiFi.SSID()) + "\",\"sd\":" + (sdOk ? "true" : "false") + ",\"led\":" + (LED_NB ? "true" : "false") + ",\"ver\":\"" + VERSION +
        "\",\"rssi\":" + String((int)WiFi.RSSI()) + ",\"up\":" + String(millis() / 1000UL) + "}";
   server.send(200, "application/json", j);
 }
@@ -1068,7 +1119,7 @@ void handleWifi() {                       // POST /wifi : enregistre et redémar
   p.end();
   server.send(200, "text/plain", "ok");
   delay(1200);
-  ESP.restart();
+  redemarre();
 }
 
 void handleNotFound() {
@@ -1119,6 +1170,7 @@ void doigt() {
 // ---------- Démarrage et boucle ----------
 void setup() {
   Serial.begin(115200);
+  if (LED_NB) { leds.begin(); leds.clear(); leds.show(); }   // éteintes pendant le démarrage
   bool ok = carteInit();
   if (!ok || !dessinInit()) {
     Serial.println("Écran non démarré : PSRAM réglée sur OPI PSRAM ?");
@@ -1168,13 +1220,14 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  updateLeds();
   if (setupMode) {                                   // en attente du choix du Wi-Fi
     static int etape = -1;
     int e = WiFi.softAPgetStationNum() > 0;          // 0 : rejoindre le réseau, 1 : ouvrir la page
     if (e != etape) { etape = e; drawSetup(e); }
     dns.processNextRequest();
     // box peut-être encore en train de démarrer : nouvel essai toutes les 5 min si personne n'est connecté
-    if (wifiSsid != "" && millis() > 300000UL && e == 0) ESP.restart();
+    if (wifiSsid != "" && millis() > 300000UL && e == 0) redemarre();
     return;
   }
   doigt();
