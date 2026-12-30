@@ -19,7 +19,8 @@
 #define PIN_CMD_D  1
 #define PIN_SD_D0  42
 #define PIN_T_INT  16                    // tactile
-#define PIN_LED    0                     // LED WS2812B : broche IO0 du connecteur (aussi le bouton BOOT)
+#define PIN_LED    43                    // LED WS2812B : broche TXD du connecteur, active seulement avec le port USB-C « USB »
+                                         // (avec le port « UART », la carte l'envoie ailleurs ; IO0 a un condensateur de 1 µF, trop lent)
 #define LED_NB     15                    // nombre de LED ; 0 si pas de LED
 #define LED_MA     400                   // courant maximum des LED (mA), pour rester sur un port USB
 #define EXIO_ADDR  0x20                  // TCA9554 : sorties supplémentaires
@@ -252,7 +253,6 @@ bool ledInit() {
   e.bit1.level0 = 1; e.bit1.duration0 = 8; e.bit1.level1 = 0; e.bit1.duration1 = 4;
   e.flags.msb_first = 1;
   esp_err_t r = rmt_new_tx_channel(&c, &ledCanal);
-  gpio_set_drive_capability((gpio_num_t)PIN_LED, GPIO_DRIVE_CAP_3);   // signal le plus fort possible
   if (r == ESP_OK) r = rmt_new_bytes_encoder(&e, &ledCodeur);
   if (r == ESP_OK) r = rmt_enable(ledCanal);
   if (r != ESP_OK) { ledCanal = nullptr; Serial.printf("LED non démarrées : %s\n", esp_err_to_name(r)); }

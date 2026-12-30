@@ -1,10 +1,11 @@
 /*
   Test des 15 LED de l'écran rond avec une bibliothèque standard, comme sur un ESP32 D1 mini.
   Les LED passent du rouge au vert, puis au bleu, chaque seconde. L'écran reste noir, c'est normal.
-  Fil de données (DIN) sur IO0. Reprendre ici les réglages du programme qui marche déjà.
+  Fil de données (DIN) sur TXD. Écran branché par le port USB-C « USB » seulement, pas par « UART ».
+  Reprendre ici les réglages du programme qui marche déjà.
 */
 #define AVEC_FASTLED 0                    // 0 : Adafruit NeoPixel   1 : FastLED
-#define BROCHE 0                          // IO0 = 0, TXD = 43
+#define BROCHE 43                         // TXD = 43
 #define NB 15                             // nombre de LED
 
 #if AVEC_FASTLED
