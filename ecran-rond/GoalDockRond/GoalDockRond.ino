@@ -23,7 +23,7 @@
 #include "dessin.h"                      // moteur de dessin, lettres et images
 #include "web_assets.h"                  // site web compressé (le même que le petit écran)
 
-#define VERSION "1.2.3"
+#define VERSION "1.2.4"
 
 // ====== Wi-Fi ======
 // Rien à modifier : au premier démarrage, l'écran crée le réseau « GoalDock » et on choisit
@@ -765,7 +765,7 @@ void updateLeds() {
     c[i] = r << 16 | v << 8 | b;
     somme += r + v + b;
   }
-  float k = d.ledBright / 100.f, ma = somme * k * 20 / 255;
+  float k = d.ledBright / 100.f, ma = somme * 20.f / 255;     // 100 % = le courant maximum : le réglage agit sur toute sa plage
   if (ma > LED_MA) k *= LED_MA / ma;
   static uint32_t vu[max(1, LED_NB)];
   static unsigned long envoi = 0;
