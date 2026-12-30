@@ -93,13 +93,13 @@ Le programme pilote **15 LED WS2812B**. Écran débranché, relie-les au connect
 
 | LED | Connecteur de l'écran |
 |---|---|
-| DIN (données) | Broche 12, **IO0** (GPIO0), avec une résistance d'environ 330 Ω |
+| DIN (données) | Broche 9, **TXD** (GPIO43), avec une résistance d'environ 330 Ω |
 | 5V | Broche 2, **VBus** |
 | GND | Broche 1 ou 5, **GND** |
 
 - Au démarrage, une traînée bleue et une orange tournent. Au repos, elles prennent la couleur de ton rang ; en match, celle de ton équipe. Elles s'animent aux buts, poteaux, arrêts, démolitions, montées de rang et fins de match.
 - La luminosité se règle sur `http://rocket.local`, page **Réglages**. Le programme limite leur courant à environ 400 mA.
-- GPIO0 sert aussi au bouton **BOOT**. Si l'écran ne démarre plus, débranche le fil de données.
+- La broche TXD envoie aussi quelques messages à l'allumage : les LED peuvent clignoter un court instant, c'est normal.
 - Un autre nombre de LED ? Change `LED_NB` dans `GoalDockRond/carte.h`, puis téléverse avec l'IDE Arduino. Avec plus de LED, prévois une alimentation 5 V séparée, GND reliés.
 
 ## Les fichiers

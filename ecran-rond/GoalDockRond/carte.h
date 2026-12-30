@@ -19,7 +19,7 @@
 #define PIN_CMD_D  1
 #define PIN_SD_D0  42
 #define PIN_T_INT  16                    // tactile
-#define PIN_LED    0                     // LED WS2812B : broche 12 du connecteur (aussi le bouton BOOT)
+#define PIN_LED    43                    // LED WS2812B : broche 9 du connecteur (TXD)
 #define LED_NB     15                    // nombre de LED ; 0 si pas de LED
 #define LED_MA     400                   // courant maximum des LED (mA), pour rester sur un port USB
 #define EXIO_ADDR  0x20                  // TCA9554 : sorties supplémentaires

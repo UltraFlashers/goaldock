@@ -88,7 +88,7 @@ Ce qui change par rapport au petit :
 - **Tactile** : glisse à gauche ou à droite pour changer de page, vers le haut ou le bas pour la luminosité.
 - **Écussons** : ils sont déjà dedans, la carte SD ne sert qu'à mettre les tiens, ou une image de démarrage.
 - **Socle 3D** : il a [le sien](socle-3d/rond/), encore en prototype. Il demande un peu de soudure, pour le câble.
-- **LED** : 15 LED WS2812B au lieu de 16, sur la broche **GPIO 0** ([branchement](ecran-rond/README.md#led-facultatif)).
+- **LED** : 15 LED WS2812B au lieu de 16, sur la broche **GPIO 43** ([branchement](ecran-rond/README.md#led-facultatif)).
 
 Tu as les deux écrans ? L'application du PC les trouve et les met à jour ensemble. Le deuxième allumé prend le nom `rocket-2.local`. Chacun garde ses rangs : règle-les sur les deux.
 
@@ -122,7 +122,7 @@ Toujours bloqué ? Ouvre une [issue](https://github.com/UltraFlashers/goaldock/i
 Rocket League  ->  RL Bridge (PC)  ->  Wi-Fi  ->  ESP32 + écran  ->  site web
 ```
 
-**LED (facultatif)** : données sur la broche **GPIO 1** (petit écran) ou **GPIO 0** (écran rond), plus 5V et GND. Limite la luminosité si l'écran est alimenté par un port USB.
+**LED (facultatif)** : données sur la broche **GPIO 1** (petit écran) ou **GPIO 43** (écran rond), plus 5V et GND. Limite la luminosité si l'écran est alimenté par un port USB.
 
 ## Licence et mentions
 
